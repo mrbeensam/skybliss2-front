@@ -7,6 +7,7 @@ import { routes } from '../data/routes';
 import { slotById, slotLabel } from '../data/vesselSlots';
 import { deck } from './story/timeline';
 import { StoryMap } from './story/StoryMap';
+import { PortStage } from './story/port/PortStage';
 import { World, createPainter } from './story/World';
 import { useBooking } from '../hooks/useBooking';
 import './story/story.css';
@@ -69,17 +70,21 @@ function Stage({ still, onReady }: { still?: number; onReady?: (paint: (t: numbe
     observer.observe(ref.current!);
     return () => observer.disconnect();
   }, []);
+  const time = useRef(0);
+  const port = useRef<((t: number) => void) | null>(null);
   const mapped = still === undefined || (still > 6 && still < 7);
   useLayoutEffect(() => {
     if (!size || !near) return;
     const paint = createPainter(ref.current!, size.k, size.anchor, deck.at(assigned));
-    if (still !== undefined) paint(still); else onReady?.(paint);
+    if (still !== undefined) paint(still);
+    else onReady?.((t) => { paint(t); time.current = t; port.current?.(t); });
   }, [size, still, onReady, route, assigned, near]);
   return (
     <div className="story-view" ref={ref} aria-hidden="true">
       {near && <div className="story-sea"><div className="story-ripples" /></div>}
       {near && size && <World k={size.k} />}
       {near && mapped && <StoryMap />}
+      {near && still === undefined && <PortStage time={time} listener={port} slot={assigned} />}
     </div>
   );
 }

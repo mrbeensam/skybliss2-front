@@ -1,0 +1,14 @@
+.port-stage { position: absolute; inset: 0; z-index: 18; overflow: hidden; visibility: hidden; opacity: 0; }
+.port-stage canvas { display: block; width: 100%; height: 100%; }
+.port-tag { position: absolute; left: 0; top: 0; margin: 0; padding: 5px 9px; white-space: nowrap; background: var(--mustard); color: var(--navy); font: 700 11px var(--mono); text-transform: uppercase; box-shadow: var(--shadow-floating); }
+.port-tag span { font-weight: 400; margin-left: 6px; }
+.port-doc { position: absolute; right: var(--pad); bottom: 96px; width: 220px; background: var(--warm); border: 1px solid var(--navy); box-shadow: var(--shadow-floating); opacity: 0; translate: 0 14px; transition: opacity .35s, translate .35s; }
+.port-doc.on { opacity: 1; translate: 0 0; }
+.port-doc p { display: flex; justify-content: space-between; margin: 0; padding: 7px 10px; background: var(--navy); color: var(--cream); font: 600 12px var(--mono); text-transform: uppercase; }
+.port-doc p span { color: var(--mustard); font-weight: 400; }
+.port-doc ul { list-style: none; margin: 0; padding: 4px 10px 8px; }
+.port-doc li { display: flex; justify-content: space-between; padding: 4px 0; font-size: 12px; border-bottom: 1px solid var(--border); }
+.port-doc li::after { content: '✓'; color: #2d7654; font-weight: 800; }
+@media (max-width: 767px) { .port-doc { display: none; } }
+
+.port-credit { position: absolute; right: 0.6rem; top: 50%; margin: 0; writing-mode: vertical-rl; transform: translateY(-50%) rotate(180deg); font-size: 0.625rem; color: #fff; text-shadow: 0 0 3px rgb(0 0 0 / 0.8); opacity: 0.85; }
