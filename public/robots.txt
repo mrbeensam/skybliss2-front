@@ -1,0 +1,3 @@
+User-agent: *
+Allow: /
+Sitemap: https://skyblissindia.com/sitemap.xml
