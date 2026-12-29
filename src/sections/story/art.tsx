@@ -44,6 +44,42 @@ export function Office({ x, tone, sign }: { x: number; tone: Tone; sign?: string
   );
 }
 
+/** Works with a saw-tooth roof, smoking stacks and a packing conveyor feeding the loading apron. */
+export function Factory({ x }: { x: number }) {
+  return (
+    <g>
+      {shadow(x, -150, 250, 100)}
+      {[30, 74].map((d) => (
+        <g key={d}>
+          <Box x={x + d} y={-146} l={16} w={16} h={150} tone="weathered" />
+          <Box x={x + d - 1} y={-147} z={150} l={18} w={18} h={8} tone="mustard" />
+          {[0, 1, 2].map((i) => <circle key={i} className="smoke" style={{ animationDelay: `${i * 1.3 + d / 60}s` }} cx={P(x + d + 8, -138, 166)[0]} cy={P(x + d + 8, -138, 166)[1]} r="9" fill="#eef1f2" />)}
+        </g>
+      ))}
+      <Box x={x} y={-150} l={250} w={100} h={74} tone="cream" ribs={1}
+        side={<g>
+          <rect x="24" y="22" width="56" height="52" fill="#17212b" />
+          {[104, 134, 164, 194, 224].map((d) => <rect key={d} x={d} y="18" width="20" height="18" fill="#9fc0cf" stroke="#3f4952" />)}
+          <text x="163" y="58" textAnchor="middle" className="art-note">WORKS</text>
+        </g>} />
+      {[0, 1, 2, 3].map((i) => {
+        const a = x + i * 62.5;
+        return (
+          <g key={i} stroke="#06182d" strokeOpacity=".35" strokeWidth=".6">
+            <polygon points={pts([a, -150, 74], [a + 62.5, -150, 74], [a + 62.5, -50, 74], [a, -50, 74])} fill="#747f89" />
+            <polygon points={pts([a, -150, 74], [a + 62.5, -150, 104], [a + 62.5, -50, 104], [a, -50, 74])} fill="#8f9aa4" />
+            <polygon points={pts([a + 62.5, -150, 104], [a + 62.5, -50, 104], [a + 62.5, -50, 74], [a + 62.5, -150, 74])} fill="#9fc0cf" />
+            <polygon points={pts([a, -50, 74], [a + 62.5, -50, 104], [a + 62.5, -50, 74])} fill="#d8cdb8" />
+          </g>
+        );
+      })}
+      {/* cartons riding the conveyor out of the door */}
+      <Box x={x + 34} y={-50} z={10} l={26} w={34} h={4} tone="steel" />
+      {[0, 1, 2].map((i) => <g key={i} className="carton" style={{ animationDelay: `${-i * 0.8}s` }}><Box x={x + 41} y={-46} z={14} l={12} w={10} h={10} tone="mustard" /></g>)}
+    </g>
+  );
+}
+
 export function Warehouse({ x }: { x: number }) {
   return (
     <g>
@@ -81,6 +117,10 @@ export function crane(x: number, far: number, near: number, reach: number, h: nu
         <Box x={x + 8} y={far - 16} z={h} l={9} w={reach - far + 16} h={11} tone="navy" />
         <Box x={x + 82} y={far - 16} z={h} l={9} w={reach - far + 16} h={11} tone="navy" />
         <Box x={x + 2} y={far - 22} z={h + 11} l={96} w={46} h={24} tone="mustard" />
+        {/* apex frame, forestay cables to the boom tip, and sheaves */}
+        <path d={`M${P(x + 12, far, h + 35)}L${P(x + 50, far, h + 68)}L${P(x + 88, far, h + 35)}`} fill="none" stroke="#1d4270" strokeWidth="4" />
+        <path d={`M${P(x + 12, reach - 8, h + 11)}L${P(x + 50, far, h + 68)}L${P(x + 86, reach - 8, h + 11)}`} fill="none" stroke="#3f4952" strokeWidth="1.3" />
+        {[[x + 50, far, h + 68], [x + 12, reach - 8, h + 11], [x + 86, reach - 8, h + 11]].map(([a, b, c]) => <circle key={a} cx={P(a, b, c)[0]} cy={P(a, b, c)[1]} r="3.4" fill="#aab2b9" stroke="#17212b" />)}
       </g>
     ),
   };

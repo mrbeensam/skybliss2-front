@@ -6,9 +6,7 @@ import { Box, Cargo, type Tone } from '../ui/Iso';
 
 export const WATER = -40;
 
-export function layout(compact: boolean) {
-  const bays = compact ? MOBILE_BAYS : BAYS;
-  const rows = compact ? MOBILE_ROWS : ROWS;
+export function layout(compact: boolean, bays = compact ? MOBILE_BAYS : BAYS, rows = compact ? MOBILE_ROWS : ROWS) {
   const l = compact ? 86 : 74, w = compact ? 42 : 28, gx = 10, gy = 4;
   const tier = compact ? 32 : 28;
   const beam = rows.length * (w + gy) + 28;
@@ -47,7 +45,9 @@ export function Hull({ L, detail = true }: { L: Layout; detail?: boolean }) {
       <path d={stern} fill="#173356" />
       <path d={side} fill="url(#hull-side)" />
       <path d={side} fill="url(#hull-bow)" />
-      <path d={boot} fill="#17212b" />
+      <path d={side} fill="url(#waterline-stain)" />
+      <path d={boot} fill="#6e2f27" />
+      <polyline points={pts([22, beam - 9, WATER + 3], [len - 40, beam - 9, WATER + 3])} fill="none" stroke="#5c6b4a" strokeOpacity=".8" strokeWidth="2.4" />
       <polyline points={pts([22, beam - 8, -30], [len - 30, beam - 8, -30])} fill="none" stroke="#d9a45b" strokeWidth="2.2" />
       {detail && (
         <g fill="none" stroke="#fff" strokeOpacity=".09" strokeWidth=".8">
@@ -71,6 +71,8 @@ export function Hull({ L, detail = true }: { L: Layout; detail?: boolean }) {
       <path d={deck} fill="url(#sheen)" />
       <polygon points={pts([6, 8, 0], [len, 8, 0], [len, beam - 8, 0], [6, beam - 8, 0])} fill="#6f757a" opacity=".55" />
       {detail && rail(2)}
+      {/* mooring bollards along both sheer strakes */}
+      {detail && [30, len * 0.5, len - 12].flatMap((x) => [4, beam - 6].map((y) => <Box key={`${x}-${y}`} x={x} y={y} l={7} w={3} h={5} tone="weathered" />))}
     </g>
   );
 }
@@ -150,6 +152,15 @@ export function Superstructure({ L, detail = true }: { L: Layout; detail?: boole
         <g className="radar"><rect x="-13" y="-2" width="26" height="4" rx="2" fill="#e9edf0" stroke="#56616b" strokeWidth=".6" /></g>
       </g>
       <circle cx={P(46, mid, 121)[0]} cy={P(46, mid, 121)[1]} r="2" fill="#fff7d6" />
+      {/* satellite dome, whip antennas, lifeboat davits and raft canisters */}
+      {detail && (
+        <g>
+          <ellipse cx={P(58, 24, 93)[0]} cy={P(58, 24, 93)[1]} rx="6" ry="6.5" fill="#fbfbf9" stroke="#8995a1" />
+          <path d={`M${xy(50, beam - 20, 87)}v-30M${xy(54, beam - 22, 87)}v-22`} stroke="#c3cad0" strokeWidth=".7" />
+          <path d={`M${xy(70, beam - 17, 2)}v-20q0-6 6-5M${xy(100, beam - 17, 2)}v-20q0-6 -6-5`} fill="none" stroke="#e9edf0" strokeWidth="1.6" />
+          {[108, 122].map((x) => <g key={x} transform={face.side(x, beam - 14, 10)}><rect width="11" height="7" rx="3.5" fill="#e9edf0" stroke="#56616b" strokeWidth=".7" /><path d="M4 0v7m3-7v7" stroke="#56616b" strokeWidth=".6" /></g>)}
+        </g>
+      )}
       {/* navigation side lights: green to starboard, red to port */}
       <circle cx={P(66, beam - 4, 76)[0]} cy={P(66, beam - 4, 76)[1]} r="2.6" fill="#3f9d6e" />
       <circle cx={P(66, 4, 76)[0]} cy={P(66, 4, 76)[1]} r="2.6" fill="#b74646" />
@@ -175,6 +186,7 @@ export function Water({ L, lite }: { L: Layout; lite?: boolean }) {
   return (
     <g className="water" aria-hidden="true">
       <ellipse cx={c[0]} cy={c[1]} rx={(len + beam) * 0.56} ry={beam * 0.95} fill="url(#sea-pool)" transform={`rotate(-30 ${c[0]} ${c[1]})`} />
+      {!lite && <ellipse cx={c[0]} cy={c[1]} rx={(len + beam) * 0.56} ry={beam * 0.95} fill="url(#sea-surface)" mask="url(#sea-fade)" opacity=".5" transform={`rotate(-30 ${c[0]} ${c[1]})`} />}
       <polygon points={pts([22, beam - 9, WATER], [len - 40, beam - 9, WATER], [nose - 26, mid, WATER], [len - 30, beam - 6, WATER - 34], [26, beam - 6, WATER - 34])} fill="url(#reflection)" />
       <g fill="none" stroke="#eaf3f5" strokeLinecap="round">
         {(lite ? [0, 1] : [0, 1, 2]).map((i) => <path key={i} className={`ripple r${i}`} d={ripples(i)} strokeWidth={1.4 - i * 0.3} strokeOpacity={0.75 - i * 0.18} />)}

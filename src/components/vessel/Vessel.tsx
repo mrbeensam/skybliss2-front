@@ -1,7 +1,8 @@
 import gsap from 'gsap';
-import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
-import { pad, slotById, slotLabel, slots } from '../../data/vesselSlots';
+import { useCallback, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent } from 'react';
+import { BAYS, MOBILE_BAYS, MOBILE_ROWS, ROWS, pad, slotById, slotLabel } from '../../data/vesselSlots';
 import { slotStatus, useBooking } from '../../hooks/useBooking';
+import { shippingService } from '../../services/shippingService';
 import { REDUCED, useInView, useMedia } from '../../hooks/useMedia';
 import type { SlotStatus, VesselSlot } from '../../types';
 import { P, face, pts } from '../../utils/iso';
@@ -33,111 +34,24 @@ const footprint = (L: Layout, s: VesselSlot, z: number) => {
   return pts([x, y, z], [x + L.l, y, z], [x + L.l, y + L.w, z], [x, y + L.w, z]);
 };
 
-/** A container riding on the spreader. `sway` pivots far above, like a pendulum on long falls. */
-function Load({ s, L, status, selected, className, onClick }: {
-  s: VesselSlot; L: Layout; status: SlotStatus; selected?: boolean; className: string; onClick?: () => void;
-}) {
-  const { x, y } = L.at(s);
-  const z = zTop(L);
-  return (
-    <g className={className}>
-      <polygon className="shade" points={footprint(L, s, z)} fill="#06182d" opacity="0" />
-      <g className="trolley">
-        <g className="sway">
-          <g className="hoist" onClick={onClick} style={onClick && { cursor: 'pointer' }}>
-            <g className="load">
-              <SlotBox s={s} L={L} status={status} selected={selected} />
-              {selected && <polygon points={footprint(L, s, z + L.tier)} fill="none" stroke="#fffcf6" strokeWidth="3" style={{ filter: 'drop-shadow(0 0 5px #d9a45b)' }} />}
-            </g>
-            <g className="spreader"><Spreader x={x} y={y} z={z + L.tier} l={L.l} w={L.w} /></g>
-          </g>
-        </g>
-      </g>
-    </g>
-  );
-}
-
-const pivot = (L: Layout, s: VesselSlot) => {
-  const p = P(L.at(s).x + L.l / 2, L.at(s).y + L.w / 2, zTop(L) + L.tier);
-  return `${p[0]} ${p[1] - 520}`;
-};
-
-/** Spreader arrives, locks on, lifts and settles with a damped swing; reverses on deselect. */
-function Crane({ L, onToggle }: { L: Layout; onToggle: (id: string) => void }) {
-  const { slotId } = useBooking();
-  const reduced = useMedia(REDUCED);
-  const simple = reduced || L.bays.length < 6;
-  const [shown, setShown] = useState(slotId);
-  const root = useRef<SVGGElement>(null);
-  const s = shown && L.visible.some((v) => v.id === shown) ? slotById(shown) : null;
-
-  useEffect(() => {
-    const g = root.current?.querySelector('.selected-load');
-    if (!g || !s) { if (slotId !== shown) setShown(slotId); return; }
-    const q = (c: string) => g.querySelector(c);
-    const d = (n: number) => (reduced ? 0 : n);
-    const tl = gsap.timeline();
-    if (slotId === shown) {
-      tl.fromTo(q('.spreader'), { y: -180, opacity: 0 }, { y: 0, opacity: 1, duration: d(0.45), ease: 'power2.out' })
-        .to(q('.shade'), { opacity: 0.45, duration: d(0.1) })
-        .to(q('.hoist'), { y: -36, duration: d(0.75), ease: 'power2.inOut' }, '+=.05')
-        .to(q('.shade'), { opacity: 0.22, duration: d(0.75) }, '<');
-      if (!simple) tl.to(q('.sway'), { keyframes: { rotation: [0, 0.65, -0.42, 0.22, -0.1, 0] }, svgOrigin: pivot(L, s), duration: 2.2, ease: 'sine.inOut' }, '-=.55');
-    } else {
-      tl.to(q('.sway'), { rotation: 0, duration: d(0.15) })
-        .to(q('.hoist'), { y: 0, duration: d(0.45), ease: 'power2.inOut' })
-        .to(q('.spreader'), { y: -180, opacity: 0, duration: d(0.3), ease: 'power2.in', onComplete: () => setShown(slotId) });
-    }
-    return () => { tl.kill(); };
-  }, [slotId, shown, reduced, L]);
-
-  if (!s) return <g ref={root} />;
-  return (
-    <g ref={root} key={s.id}>
-      <Load s={s} L={L} status="available" selected className="selected-load" onClick={() => onToggle(s.id)} />
-    </g>
-  );
-}
-
-/** Opening sequence: the last few containers are craned aboard. Any interaction finishes it instantly. */
-function useLoading(scope: React.RefObject<HTMLElement | null>, L: Layout, reduced: boolean) {
-  const { slotId, routeId, equipmentId } = useBooking();
-  const nearRow = L.rows[L.rows.length - 1];
-  // nearest row only, so nothing needs to be drawn in front of a landed box
-  const queue = useMemo(() => [L.bays[1], L.bays[L.bays.length - 1], L.bays[2]].map((bay) => slots.find((s) => s.bay === bay && s.row === nearRow)!), [L, nearRow]);
-  const [active, setActive] = useState(() => !reduced && scrollY < 80 && L.bays.length === 6);
-  const tl = useRef<gsap.core.Timeline | null>(null);
-  const first = useRef(`${slotId}${routeId}${equipmentId}`);
-
-  useEffect(() => {
-    if (!active) return;
+/** Land the selected box, then let the deck render it in its normal stacking order. */
+function Placement({ s, L, finish }: { s: VesselSlot; L: Layout; finish: () => void }) {
+  const load = useRef<SVGGElement>(null);
+  useLayoutEffect(() => {
     const ctx = gsap.context(() => {
-      const t = gsap.timeline({ delay: 0.9, onComplete: () => setActive(false) });
-      queue.forEach((s, i) => {
-        const g = `.intro-${i}`, slot = `[data-slot="${s.id}"]`;
-        const at = i * 1.45;
-        gsap.set(slot, { opacity: 0 });
-        gsap.set(g, { opacity: 0 });
-        t.set(g, { opacity: 1 }, at)
-          .fromTo(`${g} .trolley`, { x: -150, y: -87 }, { x: 0, y: 0, duration: 1.15, ease: 'power2.inOut' }, at)
-          .fromTo(`${g} .hoist`, { y: -95 }, { y: -62, duration: 1.15, ease: 'sine.inOut' }, at)
-          .to(`${g} .sway`, { keyframes: { rotation: [0, -0.9, 0.6, -0.3, 0.12, 0] }, svgOrigin: pivot(L, s), duration: 2.3, ease: 'sine.inOut' }, at + 0.15)
-          .to(`${g} .hoist`, { y: 0, duration: 1.05, ease: 'power3.out' }, at + 1.15)
-          .fromTo(`${g} .shade`, { opacity: 0.08 }, { opacity: 0.5, duration: 1.05, ease: 'power3.in' }, at + 1.15)
-          .set(slot, { clearProps: 'opacity' }, at + 2.3)
-          .set([`${g} .load`, `${g} .shade`], { opacity: 0 }, at + 2.3)
-          .to(`${g} .spreader`, { y: -220, opacity: 0, duration: 0.7, ease: 'power2.in' }, at + 2.4);
-      });
-      tl.current = t;
-    }, scope);
+      gsap.timeline({ onComplete: finish })
+        .fromTo('.placement-load', { x: -10, y: -72 }, { x: 0, y: 0, duration: .62, ease: 'power2.out' })
+        .to('.spreader', { y: -80, opacity: 0, duration: .2, ease: 'power2.in' });
+    }, load);
     return () => ctx.revert();
-  }, [active, queue, L, scope]);
-
-  useEffect(() => {
-    if (`${slotId}${routeId}${equipmentId}` !== first.current) tl.current?.progress(1);
-  }, [slotId, routeId, equipmentId]);
-
-  return active ? queue : [];
+  }, [finish, L]);
+  return <g ref={load} pointerEvents="none">
+    <polygon points={footprint(L, s, zTop(L))} fill="#06182d" opacity=".24" />
+    <g className="placement-load">
+      <SlotBox s={s} L={L} status="available" selected />
+      <g className="spreader"><Spreader {...L.at(s)} z={zTop(L) + L.tier} l={L.l} w={L.w} /></g>
+    </g>
+  </g>;
 }
 
 /** Gentle virtual camera: leans in on the chosen slot, eases back out otherwise. Desktop only. */
@@ -150,87 +64,98 @@ function cameraStyle(slotId: string | null, L: Layout, enabled: boolean) {
 }
 
 export function Vessel({ compact }: { compact: boolean }) {
-  const { routeId, equipmentId, slotId, toggleSlot, route } = useBooking();
+  const { routeId, equipmentId, slotId, toggleSlot, route, equipment, slot } = useBooking();
   const reduced = useMedia(REDUCED);
-  const L = useMemo(() => layout(compact), [compact]);
+  const outsideBay = compact && slot && !MOBILE_BAYS.includes(slot.bay) ? slot.bay : null;
+  const outsideRow = compact && slot && !MOBILE_ROWS.includes(slot.row) ? slot.row : null;
+  const L = useMemo(() => {
+    if (!compact) return layout(false);
+    let bays = MOBILE_BAYS;
+    if (outsideBay !== null) bays = outsideBay < MOBILE_BAYS[0] ? BAYS.slice(0, 4) : BAYS.slice(-4);
+    return layout(true, bays, outsideRow !== null ? ROWS.slice(-3) : MOBILE_ROWS);
+  }, [compact, outsideBay, outsideRow]);
   const [wrap, inView] = useInView<HTMLDivElement>(0.05);
   const [hover, setHover] = useState<string | null>(null);
-  const loading = useLoading(wrap, L, reduced);
+  const [landed, setLanded] = useState<string | null>(null);
+  useLayoutEffect(() => { setLanded(null); }, [slotId]);
+  const finish = useCallback(() => setLanded(slotId), [slotId]);
+  const placing = slot && !reduced && landed !== slotId;
+  const available = shippingService.listSlots(routeId).filter(s => slotStatus(s, routeId, equipmentId) === 'available');
 
   const onKey = (e: KeyboardEvent, id: string) => {
     if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); toggleSlot(id); }
   };
-  const tip = hover && hover !== slotId && L.visible.some((s) => s.id === hover) ? slotById(hover) : null;
-  const tipAt = tip && P(L.at(tip).x + L.l / 2, L.at(tip).y + L.w / 2, L.tier * 2 + 24);
-
+  const inspected = hover && L.visible.some(s => s.id === hover) ? slotById(hover) : slot;
+  const status = inspected && (inspected.id === slotId ? 'Selected' : statusText[slotStatus(inspected, routeId, equipmentId)]);
   return (
     <div ref={wrap} className={inView ? 'live' : 'idle'}>
-      <div className="vessel-layers" style={cameraStyle(slotId, L, !reduced && !compact)}>
-      <svg className={`vessel${slotId ? ' has-selection' : ''}`} viewBox={L.view.join(' ')} role="group"
-        aria-label={`Illustrative vessel bay plan, ${route.origin} to ${route.destination}. Choose an available slot.`}>
-        <g className="ship">
-          <g data-anim="hull">
-            <Water L={L} lite={compact} />
-            <Hull L={L} />
-            <Foam L={L} />
-          </g>
-          {/* bay and row markings */}
-          <g className="deck-labels" aria-hidden="true">
-            {L.bays.map((bay, i) => (
-              <g key={bay} transform={face.top(L.x0 + i * (L.l + L.gx), L.beam + 14, -44)}>
-                <text x={L.l / 2} y="14" textAnchor="middle">BAY {pad(bay)}</text>
-              </g>
-            ))}
-          </g>
-          <g data-anim="base">
-            <DeckFittings L={L} />
-            {L.visible.map((s, i) => (
-              <Cargo key={s.id} {...L.at(s)} z={3} l={L.l} w={L.w} h={L.tier} tone={(['slate', 'weathered', 'steel', 'ocean'] as Tone[])[(i * 7) % 4]} lite={compact} />
-            ))}
-          </g>
-          <g data-anim="slots">
-            {L.visible.map((s) => {
-              const status = slotStatus(s, routeId, equipmentId);
-              const open = status === 'available';
-              const selected = s.id === slotId;
-              return (
-                <g key={s.id} data-slot={s.id} className={`slot ${status}${selected ? ' selected' : ''}`}
-                  role="button" tabIndex={open ? 0 : -1} aria-disabled={!open} aria-pressed={selected}
-                  aria-label={`${slotLabel(s)}, ${selected ? 'selected' : statusText[status]}`}
-                  onClick={() => toggleSlot(s.id)} onKeyDown={(e) => onKey(e, s.id)}
-                  onPointerEnter={(e) => e.pointerType === 'mouse' && setHover(s.id)} onPointerLeave={() => setHover(null)}
-                  onFocus={() => setHover(s.id)} onBlur={() => setHover(null)}>
-                  <SlotBox s={s} L={L} status={status} />
+      <div className="vessel-wrap vessel-arrival">
+        <div className="vessel-float">
+          <div className="vessel-layers" style={cameraStyle(slotId, L, !reduced && !compact)}>
+            <svg className={`vessel${slotId ? ' has-selection' : ''}`} viewBox={L.view.join(' ')} role="group"
+              aria-label={`Illustrative vessel bay plan, ${route.origin} to ${route.destination}. Choose an available slot.`}>
+              <g className="ship">
+                <g data-anim="hull">
+                  <Water L={L} lite={compact} />
+                  <Hull L={L} />
+                  <Foam L={L} />
                 </g>
-              );
-            })}
-          </g>
-          <g data-anim="hull">
-            <Foreground L={L} />
-          </g>
-          <g data-anim="bridge"><Superstructure L={L} /></g>
-          {/* row labels sit on the forecastle, clear of the cargo */}
-          <g className="deck-labels" aria-hidden="true">
-            {L.rows.map((row, i) => (
-              <g key={row} transform={face.top(L.cargoEnd + 58, 14 + i * (L.w + L.gy), 1)}>
-                <text x="2" y={L.w / 2 + 5}>R{pad(row)}</text>
+                {/* bay and row markings */}
+                <g className="deck-labels" aria-hidden="true">
+                  {L.bays.map((bay, i) => (
+                    <g key={bay} transform={face.top(L.x0 + i * (L.l + L.gx), L.beam + 14, -44)}>
+                      <text x={L.l / 2} y="14" textAnchor="middle">BAY {pad(bay)}</text>
+                    </g>
+                  ))}
+                </g>
+                <g data-anim="base">
+                  <DeckFittings L={L} />
+                  {L.visible.map((s, i) => (
+                    <Cargo key={s.id} {...L.at(s)} z={3} l={L.l} w={L.w} h={L.tier} tone={(['slate', 'weathered', 'steel', 'ocean'] as Tone[])[(i * 7) % 4]} lite={compact} />
+                  ))}
+                </g>
+                <g data-anim="slots">
+                  {L.visible.map((s) => {
+                    const status = slotStatus(s, routeId, equipmentId);
+                    const open = status === 'available';
+                    const selected = s.id === slotId;
+                    return (
+                      <g key={s.id} data-slot={s.id} className={`slot ${status}${selected ? ' selected' : ''}${selected && placing ? ' placing' : ''}`}
+                        role="button" tabIndex={open ? 0 : -1} aria-disabled={!open} aria-pressed={selected}
+                        aria-label={`${slotLabel(s)}, ${selected ? 'selected' : statusText[status]}`}
+                        onClick={() => toggleSlot(s.id)} onKeyDown={(e) => onKey(e, s.id)}
+                        onPointerEnter={(e) => e.pointerType === 'mouse' && setHover(s.id)} onPointerLeave={() => setHover(null)}
+                        onFocus={() => setHover(s.id)} onBlur={() => setHover(null)}>
+                        <SlotBox s={s} L={L} status={status} selected={selected} />
+                        {selected && <polygon points={footprint(L, s, zTop(L) + L.tier)} fill="none" stroke="#fffcf6" strokeWidth="3" />}
+                      </g>
+                    );
+                  })}
+                </g>
+                <g data-anim="hull">
+                  <Foreground L={L} />
+                </g>
+                <g data-anim="bridge"><Superstructure L={L} /></g>
+                {/* row labels sit on the forecastle, clear of the cargo */}
+                <g className="deck-labels" aria-hidden="true">
+                  {L.rows.map((row, i) => (
+                    <g key={row} transform={face.top(L.cargoEnd + 58, 14 + i * (L.w + L.gy), 1)}>
+                      <text x="2" y={L.w / 2 + 5}>R{pad(row)}</text>
+                    </g>
+                  ))}
+                </g>
               </g>
-            ))}
-          </g>
-        </g>
-      </svg>
-      {/* crane work is drawn on a second layer, so moving it never repaints the ship */}
-      <svg className="vessel vessel-over" viewBox={L.view.join(' ')} aria-hidden="true">
-          <Crane L={L} onToggle={toggleSlot} />
-          {loading.map((s, i) => <Load key={s.id} s={s} L={L} status={slotStatus(s, routeId, equipmentId)} className={`intro-${i}`} />)}
-          {tip && tipAt && (
-            <g className="tip" transform={`translate(${tipAt[0]} ${tipAt[1]})`} pointerEvents="none" aria-hidden="true">
-              <path d="M-84 -40h168v34h-77l-7 8l-7 -8h-77z" />
-              <text y="-25" textAnchor="middle">{slotLabel(tip)}</text>
-              <text y="-12" textAnchor="middle" className="sub">{statusText[slotStatus(tip, routeId, equipmentId)]}</text>
-            </g>
-          )}
-      </svg>
+            </svg>
+            {/* crane work is drawn on a second layer, so moving it never repaints the ship */}
+            <svg className="vessel vessel-over" viewBox={L.view.join(' ')} aria-hidden="true">
+              {placing && <Placement key={slot.id} s={slot} L={L} finish={finish} />}
+            </svg>
+          </div>
+        </div>
+      </div>
+      <div className="deck-readout">
+        <strong>{inspected ? slotLabel(inspected) : `${available.length} ${available.length === 1 ? 'slot' : 'slots'} available`}</strong>
+        <span>{status && `${status} · `}{equipment.name}</span>
       </div>
     </div>
   );
@@ -238,7 +163,7 @@ export function Vessel({ compact }: { compact: boolean }) {
 
 export function SlotList() {
   const { routeId, equipmentId, slotId, toggleSlot } = useBooking();
-  const open = slots.filter((s) => slotStatus(s, routeId, equipmentId) === 'available')
+  const open = shippingService.listSlots(routeId).filter((s) => slotStatus(s, routeId, equipmentId) === 'available')
     .sort((a, b) => a.bay - b.bay || a.row - b.row);
   return (
     <details className="slot-list">

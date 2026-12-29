@@ -3,7 +3,9 @@ import gsap from 'gsap';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { MOBILE, REDUCED, useMedia } from '../hooks/useMedia';
 import { goTo } from '../utils/scroll';
+import { StoryMap } from './story/StoryMap';
 import { World, createPainter } from './story/World';
+import { useBooking } from '../hooks/useBooking';
 import './story/story.css';
 
 gsap.registerPlugin(ScrollTrigger);
@@ -13,16 +15,20 @@ gsap.registerPlugin(ScrollTrigger);
  * not a published Sky Bliss procedure: to be confirmed before going live.
  */
 const chapters = [
-  { short: 'Enquiry', title: 'Your enquiry', text: 'You choose the route, the equipment and a slot, and ask for a rate.', still: 0.7 },
-  { short: 'Booking', title: 'Quote and booking', text: 'As your NVOCC, Sky Bliss arranges carrier space and equipment, then confirms the booking.', still: 1.7 },
-  { short: 'Container', title: 'An empty container', text: 'The allocated container is lifted onto a truck at the depot.', still: 2.55 },
-  { short: 'Stuffing', title: 'Loading your cargo', text: 'Cargo is stuffed into the container, the doors are closed and sealed.', still: 3.5 },
-  { short: 'Customs', title: 'On the road', text: 'Road and rail connect inland cargo with the next leg. Export customs is cleared on the way.', still: 4.56 },
-  { short: 'Loading', title: 'At the terminal', text: 'The container is craned aboard, and the bill of lading follows.', still: 5.7 },
-  { short: 'At sea', title: 'From slot to sailing', text: 'Full and less-than-container loads move by sea across the Indian Subcontinent, the Gulf and Asia.', still: 6.5 },
-  { short: 'Arrival', title: 'Across borders', text: 'The container is discharged and import clearance is coordinated.', still: 7.55 },
-  { short: 'Delivery', title: 'Delivered', text: 'The cargo is unloaded at its destination and the empty container goes back.', still: 8.6 },
+  { short: 'Enquiry', title: 'Your enquiry', text: 'You choose the route, the equipment and a slot, and ask for a rate.', still: -0.3 },
+  { short: 'Booking', title: 'Quote and booking', text: 'As your NVOCC, Sky Bliss arranges carrier space and equipment, then confirms the booking.', still: 0.7 },
+  { short: 'Factory', title: 'Loading your cargo', text: 'Cargo is prepared at the works, stuffed into your container, and the doors are sealed.', still: 1.55 },
+  { short: 'Truck', title: 'Onto the road', text: 'The loaded container is lifted onto a truck and leaves for the port.', still: 2.55 },
+  { short: 'Port', title: 'At the terminal gate', text: 'Export customs is cleared and the truck is checked in to the terminal.', still: 3.5 },
+  { short: 'Loading', title: 'Craned aboard', text: 'The container is lifted into its slot on the vessel, and the bill of lading follows.', still: 4.55 },
+  { short: 'Ocean', title: 'From slot to sailing', text: 'Full and less-than-container loads move by sea across the Indian Subcontinent, the Gulf and Asia.', still: 5.6 },
+  { short: 'Route', title: 'Across borders', text: 'The voyage on your selected route. The line is illustrative, not navigation data.', still: 6.55 },
+  { short: 'Destination', title: 'Discharge', text: 'The container is discharged, import clearance is coordinated, and a truck takes it on.', still: 7.55 },
+  { short: 'Delivery', title: 'Delivered', text: 'The cargo is unloaded at the warehouse and the empty container goes back.', still: 8.6 },
 ];
+
+/** Timeline moment at which the first chapter starts: the shipper's enquiry runs before t = 0. */
+const START = -1;
 
 /** Drawing scale for a stage of this size, and where the camera's focus sits in it. */
 function fit(el: HTMLElement, mobile: boolean): { k: number; anchor: [number, number] } {
@@ -47,15 +53,18 @@ function Stage({ still, onReady }: { still?: number; onReady?: (paint: (t: numbe
     observer.observe(ref.current!);
     return () => observer.disconnect();
   }, [mobile]);
+  const { route } = useBooking();
+  const mapped = still === undefined || (still > 6 && still < 7);
   useLayoutEffect(() => {
     if (!size) return;
     const paint = createPainter(ref.current!, size.k, size.anchor);
     if (still !== undefined) paint(still); else onReady?.(paint);
-  }, [size, still, onReady]);
+  }, [size, still, onReady, route]);
   return (
     <div className="story-view" ref={ref} aria-hidden="true">
       <div className="story-sea"><div className="story-ripples" /></div>
       {size && <World k={size.k} />}
+      {mapped && <StoryMap />}
     </div>
   );
 }
@@ -74,32 +83,65 @@ function Caption({ i }: { i: number }) {
 
 export function Story() {
   const reduced = useMedia(REDUCED);
-  const root = useRef<HTMLElement>(null);
+  const root = useRef<HTMLDivElement>(null);
+  const stage = useRef<HTMLDivElement>(null);
+  const travel = () => root.current!.offsetHeight - stage.current!.offsetHeight;
   const [step, setStep] = useState(0);
   const painter = useRef<(t: number) => void>(null);
-  const state = useRef({ t: 0 });
+  const state = useRef({ t: START });
   const [onReady] = useState(() => (paint: (t: number) => void) => { painter.current = paint; paint(state.current.t); });
 
   useEffect(() => {
     if (reduced) return;
-    const draw = () => {
+    const draw = (progress: number) => {
+      state.current.t = START + progress * chapters.length;
       painter.current?.(state.current.t);
-      setStep(Math.min(chapters.length - 1, Math.floor(state.current.t + 0.05)));
+      setStep(Math.min(chapters.length - 1, Math.floor(state.current.t - START + 0.05)));
     };
-    // a short glide towards the scroll position gives the camera its weight
-    const glide = gsap.quickTo(state.current, 't', { duration: 0.6, ease: 'power2.out', onUpdate: draw });
     const trigger = ScrollTrigger.create({
-      trigger: root.current, start: 'top top', end: 'bottom bottom',
-      onUpdate: (self) => glide(self.progress * chapters.length),
-      onRefresh: (self) => glide(self.progress * chapters.length),
+      trigger: root.current, start: 'top top', end: () => '+=' + travel(),
+      onUpdate: (self) => draw(self.progress),
+      onRefresh: (self) => draw(self.progress),
     });
-    return () => { trigger.kill(); gsap.killTweensOf(state.current); };
+    const observer = new ResizeObserver(() => trigger.refresh());
+    observer.observe(root.current!);
+    observer.observe(document.querySelector('.hero')!);
+    // The lazy section may mount after native scroll restoration on reload.
+    const storageKey = 'skybliss.journeyProgress';
+    const remember = () => {
+      const progress = -root.current!.getBoundingClientRect().top / travel();
+      try {
+        if (progress >= 0 && progress <= 1) sessionStorage.setItem(storageKey, String(progress));
+        else sessionStorage.removeItem(storageKey);
+      } catch { /* Storage can be disabled by the browser. */ }
+    };
+    let saved: string | null = null;
+    try { saved = sessionStorage.getItem(storageKey); } catch { /* Use native restoration. */ }
+    const navigation = performance.getEntriesByType('navigation')[0] as PerformanceNavigationTiming | undefined;
+    let active = true;
+    if (navigation?.type === 'reload' && saved !== null) {
+      const progress = Number(saved);
+      document.fonts.ready.then(() => {
+        if (!active || !(progress >= 0 && progress <= 1)) return;
+        trigger.refresh();
+        window.scrollTo(0, trigger.start + progress * travel());
+        ScrollTrigger.update();
+        sessionStorage.removeItem(storageKey);
+      });
+    }
+    window.addEventListener('pagehide', remember);
+    return () => {
+      active = false;
+      window.removeEventListener('pagehide', remember);
+      observer.disconnect();
+      trigger.kill();
+    };
   }, [reduced]);
 
   const jump = (i: number) => {
     const el = root.current!;
     const top = el.getBoundingClientRect().top + window.scrollY;
-    window.scrollTo({ top: top + (el.offsetHeight - window.innerHeight) * (chapters[i].still / chapters.length), behavior: 'smooth' });
+    window.scrollTo({ top: top + travel() * ((chapters[i].still - START) / chapters.length), behavior: 'smooth' });
   };
 
   const header = (
@@ -124,8 +166,8 @@ export function Story() {
   return (
     <section id="journey" aria-labelledby="story-title">
       <div className="story section">{header}</div>
-      <div className="story-track" ref={root as React.RefObject<HTMLDivElement>}>
-        <div className="story-stage">
+      <div className="story-track" ref={root}>
+        <div className="story-stage" ref={stage}>
           <Stage onReady={onReady} />
           <div className="story-caption" key={step}><Caption i={step} /></div>
           <nav className="story-nav" aria-label="Shipment steps">

@@ -1,12 +1,13 @@
 import gsap from 'gsap';
-import { ArrowRight } from 'lucide-react';
-import { useEffect, useLayoutEffect, useRef, type PointerEvent } from 'react';
+import { ArrowRight, ScanLine } from 'lucide-react';
+import { useEffect, useLayoutEffect, useRef } from 'react';
 import { EquipmentSelector, Legend, RouteSelector } from '../components/booking/Selectors';
 import { ContainerArt } from '../components/equipment/ContainerArt';
 import { SlotList, Vessel } from '../components/vessel/Vessel';
 import { slotLabel } from '../data/vesselSlots';
 import { useBooking } from '../hooks/useBooking';
 import { MOBILE, useInView, useMedia } from '../hooks/useMedia';
+import { shippingService } from '../services/shippingService';
 import { goTo } from '../utils/scroll';
 
 export function Chart() {
@@ -34,7 +35,7 @@ export function Chart() {
 }
 
 export function Hero() {
-  const { slot, panelOpen, setPanel, slotId, equipment } = useBooking();
+  const { slot, panelOpen, setPanel, slotId, equipment, route } = useBooking();
   const mobile = useMedia(MOBILE);
   const root = useRef<HTMLElement>(null);
   const [artRef, artInView] = useInView<HTMLDivElement>();
@@ -56,59 +57,82 @@ export function Hero() {
           { opacity: 1, x: 0, y: 0, yPercent: 0, duration, stagger, clearProps: 'opacity,transform' }, at);
       enter('.chart', {}, 0.9, 0);
       enter('.headline .line > span', { opacity: 1, yPercent: 105 }, 0.8, 0.15, 0.12);
-      enter('.hero-copy > :not(.headline)', { y: 16 }, 0.5, 0.45, 0.06);
-      enter('[data-anim="hull"]', { x: -50, y: 28 }, 1, 0.2);
-      enter('[data-anim="bridge"]', { y: -30 }, 0.6, 0.8);
-      enter('[data-anim="base"]', {}, 0.8, 0.5);
-      enter('[data-anim="slots"]', {}, 0.8, 0.6);
+      enter('.hero-copy .eyebrow, .hero-details > *', { y: 16 }, 0.5, 0.45, 0.06);
+      enter('.vessel-arrival', { x: 24, y: 12, opacity: .7 }, 0.95, 0);
+      enter('.planner > div', { y: 8, opacity: .75 }, 0.4, 0.15, 0.08);
+      const finish = () => { tl.progress(1); };
+      const hero = root.current!;
+      hero.addEventListener('click', finish, { once: true });
+      hero.addEventListener('focusin', finish, { once: true });
+      return () => {
+        hero.removeEventListener('click', finish);
+        hero.removeEventListener('focusin', finish);
+      };
     });
     return () => mm.revert();
   }, []);
 
-  const parallax = (e: PointerEvent) => {
-    if (e.pointerType !== 'mouse') return;
-    root.current?.style.setProperty('--px', (e.clientX / innerWidth - 0.5).toFixed(3));
-    root.current?.style.setProperty('--py', (e.clientY / innerHeight - 0.5).toFixed(3));
-  };
+  const supportingCopy = (
+    <div className="hero-details">
+      <p className="lede">Full container loads and special equipment across 22 countries and 65+ ports in Asia.</p>
+      <div className="actions">
+        <button type="button" className="btn primary" onClick={() => goTo('vessel')}>Book a Slot <ArrowRight size={18} /></button>
+        <TrackButton />
+      </div>
+      <p className="hero-tag">Book your slot on the ship, like a flight seat.<br />Pick a route, a box and a position, then ask for a rate.</p>
+    </div>
+  );
+  const slotControls = (
+    <div className="slot-controls">
+      {!mobile && <h3>Slot selection</h3>}
+      <div className="selection" role="status">
+        {slot ? (
+          <>
+            <strong>{slotLabel(slot)}</strong>
+            <button type="button" className="btn primary small" onClick={() => setPanel(true)}>Request rate</button>
+            <SlotDeselect />
+          </>
+        ) : <span>Choose a gold slot on deck or select from the list.</span>}
+      </div>
+      <SlotList />
+    </div>
+  );
 
   return (
-    <section id="home" ref={root} className={`hero${panelOpen ? ' panel-open' : ''}`} onPointerMove={parallax}>
+    <section id="home" ref={root} className={`hero${panelOpen ? ' panel-open' : ''}`}>
       <Chart />
       <div className="hero-copy">
         <p className="eyebrow">NVOCC • India • Gulf • Far East • South East Asia</p>
         <h1 className="headline">
           {['Your container.', 'Your slot.', 'Your sailing.'].map((l) => <span className="line" key={l}><span>{l}</span></span>)}
         </h1>
-        <p className="lede">Full container loads and special equipment across 22 countries and 65+ ports in Asia.</p>
-        <div className="actions">
-          <button type="button" className="btn primary" onClick={() => goTo('vessel')}>Book a Slot <ArrowRight size={18} /></button>
-          <TrackButton />
-        </div>
-        <p className="hero-tag">Book your slot on the ship, like a flight seat.<br />Pick a route, a box and a position, then ask for a rate.</p>
+        {!mobile && supportingCopy}
       </div>
-      <div className="planner" id="vessel">
-        <RouteSelector />
-        <div className="vessel-wrap">
-          <Vessel compact={mobile} />
+      <div className="deck-studio" id="vessel" aria-labelledby="deck-heading" role="region">
+        <div className="deck-heading">
+          <h2 id="deck-heading">Vessel slot planner</h2>
+          {shippingService.isDemo && <span>Demo availability</span>}
         </div>
+        <div className="deck-route">{route.origin} <ArrowRight aria-label="to" size={16} /> {route.destination}</div>
+        <Vessel compact={mobile} />
         <Legend />
-        <div className="selection" role="status">
-          {slot ? (
-            <>
-              <strong>{slotLabel(slot)}</strong>
-              <button type="button" className="btn primary small" onClick={() => setPanel(true)}>Request rate</button>
-              <SlotDeselect />
-            </>
-          ) : <span>Tap a mustard slot to select it.</span>}
+        {mobile && slotControls}
+      </div>
+      {mobile && supportingCopy}
+      <div className="planner">
+        <div className="route-controls">
+          <h3>Shipping route</h3>
+          <RouteSelector />
         </div>
-        <SlotList />
         <div className="equipment-bar" ref={artRef}>
+          <h3>Container equipment</h3>
           <EquipmentSelector />
           <div className="equipment-feature">
             <ContainerArt type={equipment.id} animate={artInView} />
             <p aria-live="polite"><b>{equipment.name}</b>{equipment.description}<small>{equipment.detail}</small></p>
           </div>
         </div>
+        {!mobile && slotControls}
       </div>
     </section>
   );
@@ -116,7 +140,7 @@ export function Hero() {
 
 function TrackButton() {
   const { setTrackOpen } = useBooking();
-  return <button type="button" className="btn outline" onClick={() => setTrackOpen(true)}>Track Shipment</button>;
+  return <button type="button" className="btn outline" onClick={() => setTrackOpen(true)}><ScanLine size={17} aria-hidden="true" />Track Shipment</button>;
 }
 function SlotDeselect() {
   const { slotId, toggleSlot } = useBooking();

@@ -18,17 +18,29 @@ export const tones: Record<Tone, [string, string, string]> = { // top, long side
   ocean: ['#2c5a74', '#122f42', '#1d4258'],
 };
 
+const FLAT = 'matrix(.866 -.5 .866 .5 0 0)';
+const tile = (id: string, file: string, size: number, transform?: string) => (
+  <pattern id={id} width={size} height={size} patternUnits="userSpaceOnUse" patternTransform={transform}>
+    <image href={`/materials/${file}.webp`} width={size} height={size} preserveAspectRatio="none" />
+  </pattern>
+);
+
 /** Shared gradients and textures. Mounted once; referenced by id from every illustration. */
 export function Materials() {
   const stops = (list: [number, string, number?][]) => list.map(([o, c, a], i) => <stop key={i} offset={o} stopColor={c} stopOpacity={a ?? 1} />);
   return (
     <svg width="0" height="0" style={{ position: 'absolute' }} aria-hidden="true" focusable="false">
       <defs>
-        {/* trapezoid corrugation: lit flank, flat, shaded flank */}
-        <pattern id="corrugation" width="6" height="40" patternUnits="userSpaceOnUse">
-          <rect x="0" width="1.4" height="40" fill="#fff" opacity=".16" />
-          <rect x="3" width="1.8" height="40" fill="#000" opacity=".22" />
-        </pattern>
+        {/* baked surfaces, see tools/bake_materials.py. Pressed steel holds eight ribs per tile, so ribs stay 6 units apart. */}
+        {tile('corrugation', 'pressed-steel', 48)}
+        {/* ground and sea tiles lie flat in the isometric plane */}
+        {tile('concrete', 'quay', 128, FLAT)}
+        {tile('asphalt', 'asphalt', 96, FLAT)}
+        {tile('sea-surface', 'harbour-water', 300, FLAT)}
+        <radialGradient id="sea-falloff">{stops([[0, '#fff', 1], [0.45, '#fff', 0.7], [1, '#fff', 0]])}</radialGradient>
+        <mask id="sea-fade" maskContentUnits="objectBoundingBox"><rect width="1" height="1" fill="url(#sea-falloff)" /></mask>
+        {/* splash-zone staining that builds up towards the waterline */}
+        <linearGradient id="waterline-stain" x1="0" y1="0" x2="0" y2="1">{stops([[0, '#8a5a32', 0], [0.6, '#8a5a32', 0.22], [1, '#c9bfa8', 0.4]])}</linearGradient>
         <linearGradient id="occlusion" x1="0" y1="0" x2="0" y2="1">{stops([[0, '#fff', 0.12], [0.45, '#fff', 0], [1, '#000', 0.28]])}</linearGradient>
         <linearGradient id="sheen" x1="0" y1="0" x2="1" y2="1">{stops([[0, '#fff', 0.2], [0.55, '#fff', 0], [1, '#000', 0.1]])}</linearGradient>
         <linearGradient id="hull-side" x1="0" y1="0" x2="0" y2="1">{stops([[0, '#1b3b63'], [0.55, '#0a2342'], [1, '#111b28']])}</linearGradient>
@@ -72,11 +84,23 @@ interface CargoProps { x?: number; y?: number; z?: number; l: number; w: number;
 export function Cargo({ x = 0, y = 0, z = 0, l, w, h, tone = 'navy', lite, top, label = 'SKY BLISS', code = '45G1' }: CargoProps) {
   const [, side, end] = tones[tone];
   const ink = tone === 'navy' || tone === 'slate' || tone === 'weathered' || tone === 'ocean' ? '#e9edf0' : '#0a2342';
-  const casting = (cx: number, cy: number) => <rect key={`${cx}-${cy}`} x={cx} y={cy} width="4" height="3.4" fill="#17212b" stroke="none" />;
+  // corner casting with its twistlock aperture
+  const casting = (cx: number, cy: number) => (
+    <g key={`${cx}-${cy}`} stroke="none"><rect x={cx} y={cy} width="4" height="3.4" fill="#17212b" /><rect x={cx + 1.1} y={cy + 1} width="1.8" height="1.3" rx=".6" fill="#8995a1" /></g>
+  );
+  // stable per-position variation, so no two neighbours weather alike and nothing flickers on redraw
+  const n = Math.abs(Math.round(x * 7 + y * 13 + z * 29 + l));
+  const fade = [0, 0.07, 0, 0.11, 0.04][n % 5];
+  const serial = String(100000 + ((n * 7919) % 900000));
   return (
     <Box x={x} y={y} z={z} l={l} w={w} h={h} tone={tone} ribs={1}
-      side={!lite && (
+      side={<>
+        {fade > 0 && <rect width={l} height={h} fill={n % 2 ? '#d8d2c4' : '#06182d'} opacity={fade} stroke="none" />}
+        {!lite && (
         <g stroke="none">
+          {/* rust creeping from the bottom rail, and a few forklift scratches */}
+          <path d={[0.17, 0.58, 0.83].map((f, i) => `M${(l * f + (n % 7)).toFixed(1)} ${h - 3}l.7 -${3 + ((n >> i) % 7)}l.9 ${3 + ((n >> i) % 7)}z`).join('')} fill="#8a4b25" opacity=".5" />
+          <path d={`M${(l * 0.3 + (n % 11)).toFixed(1)} ${(h * 0.7).toFixed(1)}l9 -1.4M${(l * 0.68).toFixed(1)} ${(h * 0.82).toFixed(1)}l6 .8`} stroke="#e9edf0" strokeOpacity=".32" strokeWidth=".5" />
           <path d={`M0 0h${l}v2.6h-${l}zM0 ${h - 3}h${l}v3h-${l}z`} fill={side} />
           <path d={`M0 0h3v${h}h-3zM${l - 3} 0h3v${h}h-3z`} fill={side} />
           <path d={`M0 2.6h${l}M0 ${h - 3}h${l}`} stroke="#000" strokeOpacity=".28" strokeWidth=".6" />
@@ -85,10 +109,12 @@ export function Cargo({ x = 0, y = 0, z = 0, l, w, h, tone = 'navy', lite, top, 
             <g fill={ink} fontFamily="'IBM Plex Mono', monospace" opacity=".85">
               <text x="7" y={h * 0.42} fontSize={h * 0.2} fontFamily="'Barlow Condensed'" fontWeight="700" letterSpacing="1">{label}</text>
               <text x={l - 6} y={h * 0.34} fontSize={h * 0.13} textAnchor="end">{code}</text>
+              <text x={l - 6} y={h * 0.18} fontSize={h * 0.11} textAnchor="end">SBXU {serial}</text>
             </g>
           )}
         </g>
-      )}
+        )}
+      </>}
       end={!lite && (
         <g stroke="none">
           <rect x="2" y="2.5" width={w - 4} height={h - 5} fill={end} stroke="#000" strokeOpacity=".35" strokeWidth=".7" />
@@ -96,6 +122,9 @@ export function Cargo({ x = 0, y = 0, z = 0, l, w, h, tone = 'navy', lite, top, 
           <path d={[0.14, 0.34, 0.66, 0.86].map((f) => `M${w * f} 1.5v${h - 3}`).join('')} stroke="#dfe4e8" strokeOpacity=".8" strokeWidth=".9" />
           <path d={[0.14, 0.34, 0.66, 0.86].map((f) => `M${w * f - 1.8} ${h * 0.62}h3.6`).join('')} stroke="#17212b" strokeWidth="1.6" />
           <path d={[0.2, 0.5, 0.8].map((f) => `M2 ${h * f}h3M${w - 5} ${h * f}h3`).join('')} stroke="#17212b" strokeWidth="1.8" />
+          {/* cam keepers on the sill and header, and the data plate */}
+          <path d={[0.14, 0.34, 0.66, 0.86].map((f) => `M${w * f - 1.2} 2.2h2.4M${w * f - 1.2} ${h - 2.2}h2.4`).join('')} stroke="#17212b" strokeWidth="1.8" />
+          <rect x={w * 0.56} y={h * 0.3} width={w * 0.07} height={h * 0.12} fill="#dfe4e8" />
           {[0, w - 4].flatMap((cx) => [casting(cx, 0), casting(cx, h - 3.4)])}
         </g>
       )}

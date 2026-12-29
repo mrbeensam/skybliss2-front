@@ -14,6 +14,7 @@ const Scene = ({ children, view = '-50 -200 420 330', className = '' }: { childr
 const Ground = ({ fill = '#d5cec0', l = 250, w = 150 }) => (
   <g>
     <polygon points={pts([-20, -10, 0], [l, -10, 0], [l, w, 0], [-20, w, 0])} fill={fill} />
+    <polygon points={pts([-20, -10, 0], [l, -10, 0], [l, w, 0], [-20, w, 0])} fill="url(#concrete)" opacity=".4" />
     <polygon points={pts([-20, w, 0], [l, w, 0], [l, w, -7], [-20, w, -7])} fill="#a79f90" />
   </g>
 );
@@ -133,6 +134,10 @@ function Terminal() {
         <Box x={80} y={-20} z={150} l={8} w={176} h={9} tone="navy" />
         <Box x={106} y={-20} z={150} l={8} w={176} h={9} tone="navy" />
         <Box x={76} y={-26} z={159} l={42} w={40} h={20} tone="mustard" />
+        {/* leg bracing, boom stay cables and sheaves */}
+        <path d={`M${P(36, 134, 40)}L${P(150, 134, 150)}M${P(150, 134, 40)}L${P(36, 134, 150)}`} stroke="#1d4270" strokeWidth="2" />
+        <path d={`M${P(97, -6, 200)}L${P(84, 150, 159)}M${P(97, -6, 200)}L${P(110, 90, 159)}M${P(97, -6, 179)}V${P(97, -6, 200)[1]}`} fill="none" stroke="#3f4952" strokeWidth="1.4" />
+        {[[97, -6, 200], [84, 150, 159], [110, 90, 159]].map(([a, b, c]) => <circle key={b} cx={P(a, b, c)[0]} cy={P(a, b, c)[1]} r="3" fill="#aab2b9" stroke="#17212b" />)}
       </g>
     </svg>
   );
@@ -144,7 +149,8 @@ export function JourneyScene({ stage }: { stage: number }) {
     return (
       <Scene>
         <Ground />
-        <polygon points={pts([-20, 34, 0], [250, 34, 0], [250, 104, 0], [-20, 104, 0])} fill="#3d4750" />
+        <polygon points={pts([-20, 34, 0], [250, 34, 0], [250, 104, 0], [-20, 104, 0])} fill="url(#asphalt)" />
+        <path d={[50, 60, 80, 90].map((y) => `M${P(-20, y)}L${P(250, y)}`).join('')} stroke="#0d1115" strokeOpacity=".3" strokeWidth="3" />
         <polyline points={pts([-20, 40, 0], [250, 40, 0])} stroke="#e9edf0" strokeWidth="1.4" />
         <polyline className="road-marks" points={pts([-20, 69, 0], [250, 69, 0])} stroke="#f5efe3" strokeWidth="2.4" strokeDasharray="16 14" />
         {[10, 90, 170].map((x) => <g key={x}><Shade x={x} y={4} l={14} w={14} /><Box x={x} y={4} l={14} w={14} h={30} tone="cream" /></g>)}
