@@ -1,7 +1,7 @@
 /** Scenery and machines, drawn with the same light and projection as the rest of the site. */
 import type { CSSProperties, ReactNode } from 'react';
 import { Box, Cargo, type Tone } from '../../components/ui/Iso';
-import { P, pts } from '../../utils/iso';
+import { face, P, pts } from '../../utils/iso';
 
 export type Extent = [x0: number, x1: number, y0: number, y1: number, z0: number, z1: number];
 
@@ -38,7 +38,7 @@ export function Office({ x, tone, sign }: { x: number; tone: Tone; sign?: string
       {shadow(x, -90, 130, 80)}
       <Box x={x} y={-90} l={130} w={80} h={104} tone={tone} side={windows(130, 104)} end={windows(80, 104)} />
       <Box x={x - 4} y={-94} z={104} l={138} w={88} h={6} tone="weathered" />
-      <Box x={x + 20} y={-70} z={110} l={30} w={22} h={10} tone="steel" />
+      {sign !== "SHIPPER" && <Box x={x + 20} y={-70} z={110} l={30} w={22} h={10} tone="steel" />}
       {sign && <Box x={x + 20} y={-10} z={0} l={90} w={4} h={24} tone="navy" side={<text x="45" y="16" textAnchor="middle" className="sign">{sign}</text>} />}
     </g>
   );
@@ -76,6 +76,33 @@ export function Factory({ x }: { x: number }) {
       {/* cartons riding the conveyor out of the door */}
       <Box x={x + 34} y={-50} z={10} l={26} w={34} h={4} tone="steel" />
       {[0, 1, 2].map((i) => <g key={i} className="carton" style={{ animationDelay: `${-i * 0.8}s` }}><Box x={x + 41} y={-46} z={14} l={12} w={10} h={10} tone="mustard" /></g>)}
+    </g>
+  );
+}
+
+/** Enclosed rigid delivery truck with a rear roller shutter. */
+export function DeliveryTruck() {
+  return (
+    <g>
+      {shadow(0, 16, 126, 34)}
+      <g data-id="van-body">
+      <Box x={2} y={16} z={12} l={125} w={34} h={4} tone="navy" />
+      <Box x={4} y={17} z={16} l={94} w={32} h={2} tone="weathered" />
+      <Box x={101} y={17} z={16} l={29} w={32} h={31} tone="mustard"
+        side={<g><path d="M3 3h20l3 10H3z" fill="#8db2c1"/><path d="M4 16v12h18" fill="none" stroke="#8c672e"/></g>} />
+      <g data-id="van-shell">
+        <Box x={4} y={17} z={18} l={94} w={32} h={38} tone="white"
+          side={<g><rect x="2" y="25" width="90" height="4" fill="#ba914e"/><text x="9" y="18" fontSize="9" fill="#173356">SKY BLISS</text></g>}
+          end={<rect x="1" y="1" width="30" height="36" fill="#242d33"/>}/>
+      </g>
+      <g transform={face.end(3.8, 18, 55)}>
+        <g data-id="shutter"><rect width="30" height="36" fill="#a9b3b8"/>
+          <path d="M0 5h30M0 11h30M0 17h30M0 23h30M0 29h30M0 35h30" stroke="#56616b" strokeWidth=".85"/></g>
+      </g>
+      </g>
+      {[20, 80, 116].map(x => <g key={x} transform={face.side(x, 50, 9)}>
+        <circle r="9" fill="#17212b"/><g className="delivery-wheel"><circle r="5" fill="#aab2b9"/><path d="M-4 0h8M0-4v8" stroke="#56616b"/></g>
+      </g>)}
     </g>
   );
 }
@@ -136,19 +163,16 @@ export function Barrier({ x }: { x: number }) {
   );
 }
 
-export function Forklift() {
+export function Forklift({ tines }: { tines: string }) {
   const wheel = (a: number) => <ellipse key={a} cx={P(a, 24, 6)[0]} cy={P(a, 24, 6)[1]} rx="6" ry="7" fill="#141a20" />;
   return (
     <g>
       <Box x={0} y={2} z={6} l={30} w={22} h={14} tone="mustard" />
       <path d={`M${P(5, 22, 20)}V${P(5, 22, 46)[1]}L${P(24, 22, 46)}V${P(24, 22, 20)[1]}`} fill="none" stroke="#17212b" strokeWidth="2" />
       <path d={`M${P(31, 22, 4)}V${P(31, 22, 44)[1]}M${P(31, 6, 4)}V${P(31, 6, 44)[1]}`} stroke="#3f4952" strokeWidth="3" />
-      <path d={`M${P(31, 20, 5)}L${P(50, 20, 5)}M${P(31, 7, 5)}L${P(50, 7, 5)}`} stroke="#56616b" strokeWidth="2.5" />
+      <path data-id={tines} d={`M${P(31, 20, 0)}L${P(92, 20, 0)}M${P(31, 7, 0)}L${P(92, 7, 0)}`} stroke="#56616b" strokeWidth="2.5" />
       {[5, 26].map(wheel)}
-      <g data-id="pallet">
-        <Box x={33} y={3} z={7} l={18} w={20} h={4} tone="weathered" />
-        <Box x={34} y={4} z={11} l={16} w={18} h={16} tone="cream" />
-      </g>
+
     </g>
   );
 }

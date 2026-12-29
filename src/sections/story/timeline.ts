@@ -1,12 +1,11 @@
-/** The whole journey as pure functions of one number t (-1 to 9, one unit per chapter). */
+/** The whole journey as pure functions of one number t (0 to 9, one unit per chapter). */
 import { layout } from '../../components/vessel/VesselArt';
 
 export const deck = layout(false);
 export const SHIP_SCALE = 98 / deck.l;                 // ship slot = the container on the truck
-const slotX = SHIP_SCALE * (deck.x0 + 3 * (deck.l + deck.gx));
-const slotY = SHIP_SCALE * (14 + 3 * (deck.w + deck.gy));
+type Berth = { x: number; y: number };
 export const SHIP_Y = 170;
-const ON_SHIP = { y: SHIP_Y + slotY + 3, z: SHIP_SCALE * (3 + 2 * deck.tier) };
+const deckHeight = SHIP_SCALE * (3 + 2 * deck.tier);
 const FACTORY = 2100, ORIGIN = 3500, DEST = 5900;
 
 type Keys = [number, number][];
@@ -22,10 +21,34 @@ export function key(t: number, k: Keys) {
 }
 
 // waits at the factory to be loaded, stops at the port gate, then pulls under the crane
-const truckKeys: Keys = [[1.95, 1500], [2.2, FACTORY], [2.72, FACTORY], [3.35, 2870], [3.55, 2870], [4, ORIGIN]];
+const truckKeys: Keys = [[1.50, 1470], [1.90, FACTORY], [2.50, FACTORY], [3.35, 2800], [3.55, 2800], [4, ORIGIN], [4.90, ORIGIN], [5.42, 4330]];
 const truckDest: Keys = [[7.8, DEST], [8.14, 6700], [8.78, 6700], [9, 6960]];
 export const truckX = (t: number) => (t < 6.4 ? key(t, truckKeys) : key(t, truckDest));
-export const shipX = (t: number) => key(t, [[4.95, ORIGIN + 6 - slotX], [6.9, DEST + 6 - slotX]]);
+export const pickupX = (t: number) => key(t, [[0, 1710], [0.23, 1560], [0.72, 1560], [1.04, 1930], [1.46, 1930], [1.97, 2600]]);
+export const pickupDoor = (t: number) => ease(t, 0.23, 0.31) - ease(t, 0.60, 0.70) + ease(t, 1.04, 1.10) - ease(t, 1.39, 1.46);
+export const truckLane = (x: number) => 13 * Math.sin(Math.PI * clamp((x - 2260) / 610)) ** 2;
+export const laneHeading = (x: number) => Math.atan2(truckLane(x + 1) - truckLane(x - 1), 2);
+
+// Package positions are the pallet's rear corner. The same load is carried through
+// the receiving bay, put down for consolidation, then raised to the chassis floor.
+export function packagePallet(t: number) {
+  if (t <= 1.12) return {
+    x: t < 0.31 ? 1484 : pickupX(t) - 76 + 82 * ease(t, 0.31, 0.60),
+    y: 20, z: 18,
+  };
+  return {
+    x: key(t, [[1.12, 1936], [1.38, 1855], [1.85, 1855], [2.10, 2020], [2.28, FACTORY + 9]]),
+    y: key(t, [[1.32, 20], [1.52, -25], [1.83, -25], [2.06, 55]]),
+    z: key(t, [[1.32, 18], [1.52, 3], [1.83, 3], [2.06, 20]]),
+  };
+}
+export function warehouseLift(t: number) {
+  const p = packagePallet(Math.max(t, 1.12));
+  const approach = 80 * (1 - ease(t, 1.04, 1.12));
+  const retreat = 110 * ease(t, 2.28, 2.39);
+  return { x: p.x - 34 - approach - retreat, y: p.y + 1, lift: p.z };
+}
+export const shipX = (t: number, berth: Berth) => key(t, [[4.95, ORIGIN + 6 - berth.x * SHIP_SCALE], [6.9, DEST + 6 - berth.x * SHIP_SCALE]]);
 
 /** Pendulum settle after the trolley stops. */
 const swing = (t: number, a: number, b: number) => {
@@ -33,52 +56,39 @@ const swing = (t: number, a: number, b: number) => {
   return Math.sin(u * Math.PI * 4) * (1 - u) * 6;
 };
 
-export function box(t: number) {
-  // on the factory apron while it is stuffed, then lifted onto the trailer
-  if (t < 2.65) return {
-    x: FACTORY + 6 + swing(t, 2.45, 2.65), y: key(t, [[2.33, 0], [2.52, 54]]),
-    z: key(t, [[2.2, 0], [2.33, 130], [2.52, 130], [2.65, 18]]),
-  };
-  if (t < 4.2) return { x: truckX(t) + 6, y: 54, z: 18 };
+export function box(t: number, berth: Berth) {
+  const stowed = { y: SHIP_Y + berth.y * SHIP_SCALE + (deck.w * SHIP_SCALE - 30) / 2, z: deckHeight };
+  if (t < 4.2) return { x: truckX(t) + 6, y: 54 + truckLane(truckX(t)), z: 18 };
   if (t < 4.82) return {
-    x: ORIGIN + 6 + swing(t, 4.4, 4.8), y: key(t, [[4.35, 54], [4.62, ON_SHIP.y]]),
-    z: key(t, [[4.2, 18], [4.35, 185], [4.62, 185], [4.8, ON_SHIP.z]]),
+    x: ORIGIN + 6 + swing(t, 4.4, 4.8), y: key(t, [[4.35, 54], [4.62, stowed.y]]),
+    z: key(t, [[4.2, 18], [4.35, 185], [4.62, 185], [4.8, stowed.z]]),
   };
-  if (t < 7.1) return { x: shipX(t) + slotX, ...ON_SHIP };
+  if (t < 7.1) return { x: shipX(t, berth) + berth.x * SHIP_SCALE, ...stowed };
   if (t < 7.7) return {
-    x: DEST + 6 + swing(t, 7.3, 7.7), y: key(t, [[7.25, ON_SHIP.y], [7.52, 54]]),
-    z: key(t, [[7.1, ON_SHIP.z], [7.25, 185], [7.52, 185], [7.68, 18]]),
+    x: DEST + 6 + swing(t, 7.3, 7.7), y: key(t, [[7.25, stowed.y], [7.52, 54]]),
+    z: key(t, [[7.1, stowed.z], [7.25, 185], [7.52, 185], [7.68, 18]]),
   };
   return { x: truckX(t) + 6, y: 54, z: 18 };
 }
 
 /** Spreader position for each crane: on the box while carrying it, otherwise lifted clear. */
-export function spreader(t: number, crane: 'depot' | 'origin' | 'dest') {
-  const [down, grab, drop, up, high] = crane === 'depot' ? [2.05, 2.2, 2.65, 2.78, 130] : crane === 'origin' ? [4.05, 4.2, 4.8, 4.9, 185] : [6.98, 7.1, 7.68, 7.8, 185];
-  const b = box(Math.min(Math.max(t, grab), drop));
+export function spreader(t: number, crane: 'origin' | 'dest', berth: Berth) {
+  const [down, grab, drop, up, high] = crane === 'origin' ? [4.05, 4.2, 4.8, 4.9, 185] : [6.98, 7.1, 7.68, 7.8, 185];
+  const b = box(Math.min(Math.max(t, grab), drop), berth);
   const clear = high + 14;
   const top = t < grab ? key(t, [[down, clear + 34], [grab, b.z + 34]]) : t > drop ? key(t, [[drop, b.z + 34], [up, clear + 34]]) : b.z + 34;
   return { x: b.x, y: b.y, z: top };
 }
 
 export const doorAngle = (t: number) => (Math.PI * 0.62) * Math.max(
-  ease(t, 1.18, 1.3) - ease(t, 1.78, 1.9), ease(t, 8.16, 8.27) - ease(t, 8.68, 8.76));
+  ease(t, 1.90, 2.00) - ease(t, 2.39, 2.48), ease(t, 8.16, 8.27) - ease(t, 8.68, 8.76));
 
-/** Forklift shuttling three pallets in (stuffing, on the ground) or out (delivery, up a ramp). */
-export function forklift(t: number) {
-  const loading = t < 6;
-  const [a, b] = loading ? [1.34, 1.74] : [8.3, 8.66];
-  const u = clamp((t - a) / (b - a)) * 3;
-  const trip = Math.min(2, Math.floor(u)), f = u >= 3 ? 1 : u - trip;
-  const reach = f < 0.5 ? ease(f, 0, 0.45) : 1 - ease(f, 0.55, 1);
-  const base = loading ? FACTORY : 6700;
-  const x = base - 150 + reach * 128;
-  const carrying = t > a && t < b && (loading ? f < 0.5 : f >= 0.5);
-  const inside = loading ? trip + (f >= 0.5 ? 1 : 0) : 3 - trip - (f >= 0.5 ? 1 : 0);
+/** The destination forklift retrieves the very same pallet after the seal is removed. */
+export function deliveredPallet(t: number) {
   return {
-    x, y: loading ? 2 : 56, z: loading ? 0 : 18 * clamp((x + 34 - (base - 76)) / 68), carrying,
-    inside: t <= a ? (loading ? 0 : 3) : t >= b ? (loading ? 3 : 0) : inside,
-    show: loading ? t > 1.2 && t < 1.86 : t > 8.1 && t < 8.74,
+    x: key(t, [[8.40, 6709], [8.60, 6595]]),
+    y: key(t, [[8.55, 55], [8.72, 17]]),
+    z: key(t, [[8.60, 20], [8.72, 2]]),
   };
 }
 
@@ -89,13 +99,13 @@ export const openSea = (t: number) => ease(t, 5.04, 5.34) - ease(t, 6.5, 6.8);
 export const chart = (t: number) => ({ show: ease(t, 5.94, 6.16) - ease(t, 6.86, 7.06), sailed: ease(t, 6.1, 6.82) });
 
 /** Camera: focus point in the world and zoom. It rides with the truck between factory and quay. */
-export function camera(t: number) {
-  const road = t > 2.72 && t < 4;
+export function camera(t: number, berth: Berth) {
+  const road = t > 2.5 && t < 4;
   return {
-    x: -250 * openSea(t) + (road ? truckX(t) + 70 : key(t, [[-0.25, 40], [0.15, 740], [0.75, 740], [1.15, 2060], [1.95, 2060], [2.3, 2170], [2.72, 2170], [4, ORIGIN + 70],
+    x: (deck.nose / 2 - berth.x) * SHIP_SCALE * openSea(t) + (road ? truckX(t) + 70 : key(t, [[0, 1560], [0.72, 1620], [1.04, 1950], [1.38, 1900], [1.53, 1890], [1.83, 1970], [2.12, 2080], [2.5, 2170], [4, ORIGIN + 70],
       [4.9, ORIGIN + 70], [6.9, 5970], [7.8, 5970], [8.14, 6730], [8.78, 6730], [9, 6850]])),
     y: key(t, [[3.8, 30], [4.15, 140], [4.9, 170], [5.4, 280], [6.5, 280], [7.05, 170], [7.8, 150], [8.14, 30]]),
     zoom: key(t, [[0.75, 1], [1.15, 1.1], [1.95, 1.1], [2.25, 0.92], [2.72, 0.92], [3.1, 1], [3.8, 1], [4.15, 0.62], [4.9, 0.62],
-      [5.3, 0.46], [6.5, 0.46], [7.05, 0.62], [7.8, 0.64], [8.14, 1]]),
+      [5.3, 0.42], [6.5, 0.42], [7.05, 0.62], [7.8, 0.64], [8.14, 1]]),
   };
 }

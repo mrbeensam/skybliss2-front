@@ -7,6 +7,7 @@ import { REDUCED, useInView, useMedia } from '../../hooks/useMedia';
 import type { SlotStatus, VesselSlot } from '../../types';
 import { P, face, pts } from '../../utils/iso';
 import { Cargo, type Tone } from '../ui/Iso';
+import { Ocean } from './Ocean';
 import { Spreader } from './Rig';
 import { DeckFittings, Foam, Foreground, Hull, Superstructure, Water, layout, type Layout } from './VesselArt';
 
@@ -90,6 +91,7 @@ export function Vessel({ compact }: { compact: boolean }) {
   return (
     <div ref={wrap} className={inView ? 'live' : 'idle'}>
       <div className="vessel-wrap vessel-arrival">
+        <Ocean L={L} active={inView} lite={compact} />
         <div className="vessel-float">
           <div className="vessel-layers" style={cameraStyle(slotId, L, !reduced && !compact)}>
             <svg className={`vessel${slotId ? ' has-selection' : ''}`} viewBox={L.view.join(' ')} role="group"
@@ -101,7 +103,7 @@ export function Vessel({ compact }: { compact: boolean }) {
                   <Foam L={L} />
                 </g>
                 {/* bay and row markings */}
-                <g className="deck-labels" aria-hidden="true">
+                <g className="deck-labels bay-labels" aria-hidden="true">
                   {L.bays.map((bay, i) => (
                     <g key={bay} transform={face.top(L.x0 + i * (L.l + L.gx), L.beam + 14, -44)}>
                       <text x={L.l / 2} y="14" textAnchor="middle">BAY {pad(bay)}</text>

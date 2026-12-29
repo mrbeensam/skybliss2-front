@@ -198,7 +198,7 @@ export function Water({ L, lite }: { L: Layout; lite?: boolean }) {
 export function Foam({ L }: { L: Layout }) {
   const { len, beam, nose } = L, mid = beam / 2;
   return (
-    <g fill="none" stroke="#f3f7f8" strokeLinecap="round" pointerEvents="none" aria-hidden="true">
+    <g className="wake-lines" fill="none" stroke="#f3f7f8" strokeLinecap="round" pointerEvents="none" aria-hidden="true">
       <path className="foam" d={`M${xy(16, beam - 8, WATER)}L${xy(len - 40, beam - 9, WATER)}Q${xy(len + 30, beam - 8, WATER)} ${xy(nose - 24, mid, WATER)}`} strokeWidth="3" strokeDasharray="14 5 3 6" />
       <path className="foam" d={`M${xy(nose - 24, mid, WATER)}Q${xy(len + 30, beam + 16, WATER)} ${xy(len - 90, beam + 36, WATER)}`} strokeWidth="2" strokeDasharray="26 8" opacity=".7" />
       <path className="foam" d={`M${xy(16, beam - 8, WATER)}L${xy(-60, beam + 4, WATER)}M${xy(14, 12, WATER)}L${xy(-70, 4, WATER)}`} strokeWidth="2.4" strokeDasharray="16 9" opacity=".8" />

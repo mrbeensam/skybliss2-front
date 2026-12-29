@@ -11,7 +11,8 @@ const xy = (lon: number, lat: number): [number, number] => [(lon + 180) * 2, (90
 export function StoryMap() {
   const { route } = useBooking();
   const mobile = useMedia(MOBILE);
-  const path = seaPaths[route.id].map(([a, b]) => xy(a, b));
+  const origin = port(route.origin), destination = port(route.destination);
+  const path = [xy(origin.lon, origin.lat), ...seaPaths[route.id].map(([a, b]) => xy(a, b)), xy(destination.lon, destination.lat)];
   const xs = path.map((p) => p[0]), ys = path.map((p) => p[1]);
   const w = Math.max(Math.max(...xs) - Math.min(...xs), (Math.max(...ys) - Math.min(...ys)) * 1.95) + (mobile ? 14 : 26);
   const h = w / 1.4;
