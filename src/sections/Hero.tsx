@@ -3,6 +3,7 @@ import { ArrowRight, ScanLine } from 'lucide-react';
 import { useEffect, useLayoutEffect, useRef } from 'react';
 import { EquipmentSelector, Legend, RouteSelector } from '../components/booking/Selectors';
 import { ContainerArt } from '../components/equipment/ContainerArt';
+import { Ocean } from '../components/vessel/Ocean';
 import { SlotList, Vessel } from '../components/vessel/Vessel';
 import { slotLabel } from '../data/vesselSlots';
 import { useBooking } from '../hooks/useBooking';
@@ -10,34 +11,11 @@ import { MOBILE, useInView, useMedia } from '../hooks/useMedia';
 import { shippingService } from '../services/shippingService';
 import { goTo } from '../utils/scroll';
 
-export function Chart() {
-  return (
-    <div className="chart" aria-hidden="true">
-      <svg viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice">
-        <g fill="none" stroke="#344b60" strokeOpacity=".14">
-          {[0, 1, 2, 3, 4].map((i) => (
-            <path key={i} d={`M-50 ${620 + i * 52} C250 ${540 + i * 44} 430 ${760 + i * 30} 760 ${660 + i * 40} S1300 ${560 + i * 50} 1660 ${650 + i * 40}`} />
-          ))}
-          <path className="dash-flow" d="M-40 860 C300 780 640 900 900 820 S1400 760 1660 800" strokeOpacity=".35" strokeDasharray="3 9" strokeWidth="2" />
-          <g transform="translate(1450 170)">
-            <circle r="74" /><circle r="58" strokeDasharray="1 6" />
-            <path d="M0-92L9 0L0 92L-9 0ZM-92 0L0-9L92 0L0 9Z" />
-          </g>
-        </g>
-        <g className="coords">
-          <text x="40" y="150">18°57′N</text><text x="40" y="600">12°00′N</text>
-          <text x="520" y="880">072°57′E</text><text x="1180" y="880">103°48′E</text>
-          <text x="1438" y="66">N</text>
-        </g>
-      </svg>
-    </div>
-  );
-}
-
 export function Hero() {
   const { slot, panelOpen, setPanel, slotId, equipment, route } = useBooking();
   const mobile = useMedia(MOBILE);
   const root = useRef<HTMLElement>(null);
+  const [seaRef, seaInView] = useInView<HTMLDivElement>(0);
   const [artRef, artInView] = useInView<HTMLDivElement>();
 
   // Desktop: the panel follows the crane. On phones it waits for the sticky button.
@@ -55,7 +33,6 @@ export function Hero() {
       const enter = (target: string, from: gsap.TweenVars, duration: number, at: number, stagger = 0) =>
         tl.fromTo(target, { opacity: 0, ...from },
           { opacity: 1, x: 0, y: 0, yPercent: 0, duration, stagger, clearProps: 'opacity,transform' }, at);
-      enter('.chart', {}, 0.9, 0);
       enter('.headline .line > span', { opacity: 1, yPercent: 105 }, 0.8, 0.15, 0.12);
       enter('.hero-copy .eyebrow, .hero-details > *', { y: 16 }, 0.5, 0.45, 0.06);
       enter('.vessel-arrival', { x: 24, y: 12, opacity: .7 }, 0.95, 0);
@@ -100,7 +77,9 @@ export function Hero() {
 
   return (
     <section id="home" ref={root} className={`hero${panelOpen ? ' panel-open' : ''}`}>
-      <Chart />
+      {/* marks the hero's extent for pausing the sea when it is off screen */}
+      <div ref={seaRef} className="ocean-extent" aria-hidden="true" />
+      <Ocean active={seaInView} lite={mobile} />
       <div className="hero-copy">
         <p className="eyebrow">NVOCC • India • Gulf • Far East • South East Asia</p>
         <h1 className="headline">

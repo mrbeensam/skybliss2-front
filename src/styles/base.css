@@ -75,9 +75,6 @@ dialog { color: var(--navy); }
 dialog::backdrop { background: rgba(6, 24, 45, .55); }
 /* hero */
 .hero { --px: 0; --py: 0; position: relative; display: grid; grid-template-columns: minmax(0, .8fr) minmax(0, 1.2fr); gap: clamp(16px, 3vw, 56px); align-items: center; padding: calc(var(--head) + clamp(16px, 2vw, 32px)) var(--pad) 72px; min-height: 100svh; transition: padding-right var(--slow) var(--ease); }
-.chart { position: absolute; inset: 0; z-index: -1; overflow: hidden; background-image: linear-gradient(rgba(52, 75, 96, .07) 1px, transparent 1px), linear-gradient(90deg, rgba(52, 75, 96, .07) 1px, transparent 1px); background-size: 72px 72px; }
-.chart svg { width: 104%; height: 104%; margin: -2%; transform: translate(calc(var(--px) * -18px), calc(var(--py) * -14px)); transition: transform var(--slow) var(--ease); }
-.coords { fill: var(--steel); }
 .hero-copy { container-type: inline-size; position: relative; }
 .headline { font-size: min(clamp(52px, 6.1vw, 118px), 15cqw); line-height: .94; letter-spacing: -.024em; margin-bottom: var(--space-3); text-wrap: nowrap; }
 .headline .line { display: block; overflow: hidden; padding: .04em .06em 0 0; }
@@ -260,9 +257,39 @@ form { display: grid; gap: 12px; }
 }
 .vessel-wrap { overflow-x: clip; }
 
-/* shader sea behind the ship; the drawn water remains as the fallback without WebGL */
-.ocean, .ocean canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
-.vessel-float { position: relative; }
-.vessel-wrap.has-ocean { background-image: none; }
-.has-ocean :is(.water, .wake-lines) { display: none; }
-.has-ocean .bay-labels text { fill: #e9f1f2; }
+[data-ocean] :is(.water, .wake-lines) { display: none; }
+
+/* Ocean hero: one sea behind everything below the header. The gradient is the fallback without WebGL. */
+.hero { isolation: isolate; color: var(--cream); background: linear-gradient(var(--cream) var(--head), transparent var(--head)), radial-gradient(120% 90% at 75% 30%, #14495c, #0a2b43 55%, #06182d); }
+.ocean-extent { position: absolute; inset: 0; z-index: -3; pointer-events: none; }
+.ocean { position: absolute; inset: var(--head) 0 0; z-index: -2; pointer-events: none; }
+.ocean canvas { position: sticky; top: var(--head-compact); display: block; width: 100%; height: 100%; max-height: calc(100vh - var(--head-compact)); max-height: calc(100lvh - var(--head-compact)); }
+/* shade behind the copy, fading into open water */
+.hero::before { content: ''; position: absolute; inset: var(--head) 0 0; z-index: -1; pointer-events: none; background: linear-gradient(90deg, rgb(3 15 30 / 84%) 0, rgb(3 15 30 / 70%) 30%, rgb(3 15 30 / 0%) 58%); }
+[data-ocean] .bay-labels text { fill: #e9f1f2; }
+.hero :focus-visible { outline-color: var(--mustard); }
+.hero .headline { color: var(--cream); text-shadow: 0 2px 18px rgb(2 10 22 / 55%); }
+.hero .headline .line:nth-child(2) { color: var(--mustard); }
+.hero .eyebrow, .hero .lede, .hero .hero-tag { color: #e4e9ea; text-shadow: 0 1px 8px rgb(2 10 22 / 80%); }
+.hero-details .actions .btn.outline { background: rgb(4 18 36 / 55%); border-color: var(--cream); color: #fff; }
+.hero-details .actions .btn.outline:hover { background: rgb(245 239 227 / 14%); }
+
+/* glass surfaces for the planner and its controls */
+.hero .deck-studio { background: none; border: 0; box-shadow: none; }
+.hero .deck-heading, .hero .deck-route, .hero .deck-readout, .hero .deck-studio .legend, .hero .planner, .hero .deck-studio .slot-controls { background: rgb(5 22 42 / 74%); border: 1px solid var(--on-dark-rule); color: var(--cream); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
+.hero .deck-route { padding-block: .6rem; border-top: 0; width: fit-content; }
+.hero .vessel-wrap { background-image: none; }
+.hero .deck-readout span, .hero .planner dt, .hero .demo-note, .hero .equipment-feature small { color: #b9c8d2; }
+.hero .k.booked { border: 1px solid var(--steel); }
+.hero .k.selected { outline-color: var(--cream); }
+.hero .planner .chip, .hero .slot-list button:not([aria-pressed='true']) { background: rgb(245 239 227 / 8%); border-color: var(--on-dark-rule); color: var(--cream); }
+.hero .planner .chip:hover, .hero .slot-list button:not([aria-pressed='true']):hover { background: rgb(245 239 227 / 18%); box-shadow: none; }
+.hero .planner .chip[aria-pressed='true'] { background: var(--cream); border-color: var(--cream); color: var(--navy); }
+.hero .slot-list button[aria-pressed='true'] { color: var(--navy); }
+.hero .route-info, .hero .planner .selection, .hero .planner > div + div { border-color: var(--on-dark-rule); }
+.hero .route-line path { stroke: #b9c8d2; }
+.hero .route-line circle { fill: var(--mustard); }
+.hero .dim text, .hero .art-note, .hero .art-label { fill: var(--cream); }
+@media (max-width: 767px) {
+  .hero::before { background: linear-gradient(rgb(3 15 30 / 80%), rgb(3 15 30 / 62%) 380px, rgb(3 15 30 / 12%) 560px); }
+}

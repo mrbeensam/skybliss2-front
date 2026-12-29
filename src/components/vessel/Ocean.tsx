@@ -1,8 +1,8 @@
-/** Animated sea under the vessel, drawn by one fragment shader. No libraries or image assets.
+/** Animated sea behind the whole hero, drawn by one fragment shader. No libraries or image assets.
  *  Each pixel is projected back onto the water plane of the isometric drawing, so foam and wake sit on the hull. */
 import { useEffect, useRef } from 'react';
 import { REDUCED, useMedia } from '../../hooks/useMedia';
-import { WATER, type Layout } from './VesselArt';
+import { WATER } from './VesselArt';
 
 const VERT = `attribute vec2 p; void main() { gl_Position = vec4(p, 0.0, 1.0); }`;
 
@@ -107,7 +107,7 @@ void main() {
 
   // haze towards the far side of the frame
   float far = 1.0 - px.y / uSize.y;
-  col = mix(col, vec3(0.56, 0.69, 0.75), smoothstep(0.55, 1.0, far) * 0.48);
+  col = mix(col, vec3(0.17, 0.33, 0.43), smoothstep(0.55, 1.0, far) * 0.4);
   col += (hash(px) - 0.5) / 255.0;
   gl_FragColor = vec4(col, 1.0);
 }`;
@@ -124,19 +124,19 @@ function program(gl: WebGLRenderingContext) {
   return gl.getProgramParameter(prog, gl.LINK_STATUS) ? prog : null;
 }
 
-export function Ocean({ L, active, lite }: { L: Layout; active: boolean; lite: boolean }) {
+export function Ocean({ active, lite }: { active: boolean; lite: boolean }) {
   const host = useRef<HTMLDivElement>(null);
   const reduced = useMedia(REDUCED);
 
   useEffect(() => {
     const box = host.current!;
-    const wrap = box.parentElement!;
+    const hero = box.parentElement!;
     const canvas = document.createElement('canvas');
     const gl = canvas.getContext('webgl', { alpha: false, antialias: false, powerPreference: 'low-power' });
     const prog = gl && program(gl);
-    if (!gl || !prog) return; // the SVG water stays
+    if (!gl || !prog) return; // the painted background and SVG water stay
     box.append(canvas);
-    wrap.classList.add('has-ocean');
+    hero.dataset.ocean = '';
 
     gl.useProgram(prog);
     gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
@@ -144,55 +144,66 @@ export function Ocean({ L, active, lite }: { L: Layout; active: boolean; lite: b
     gl.vertexAttribPointer(gl.getAttribLocation(prog, 'p'), 2, gl.FLOAT, false, 0, 0);
     gl.enableVertexAttribArray(0);
     const u = (name: string) => gl.getUniformLocation(prog, name);
-    const uMap = u('uMap'), uSize = u('uSize'), uTime = u('uTime');
-    gl.uniform4f(u('uShip'), L.len, L.beam, L.nose, WATER);
+    const uMap = u('uMap'), uSize = u('uSize'), uTime = u('uTime'), uShip = u('uShip');
 
-    let quality = lite ? 0.75 : 1, frame = 0, last = 0, slow = 0;
+    const budget = lite ? 600_000 : 1_500_000; // most pixels shaded per frame
+    let quality = 1, interval = 0, frame = 0, last = 0, slow = 0, frozen = false;
     const draw = (now: number) => {
-      const svg = wrap.querySelector<SVGSVGElement>('svg.vessel');
+      // the sea is laid out in the ship drawing's own coordinates
+      const svg = hero.querySelector<SVGSVGElement>('svg.vessel');
       const m = svg?.getScreenCTM(), r = canvas.getBoundingClientRect();
-      if (!m || !r.width) return;
-      const scale = Math.min(devicePixelRatio || 1, 1.5) * quality;
+      if (!svg || !m || !r.width || !r.height) return;
+      const [len, beam, nose] = svg.dataset.ship!.split(' ').map(Number);
+      const scale = Math.min(devicePixelRatio || 1, 1.25, Math.sqrt(budget / (r.width * r.height))) * quality;
       const width = Math.round(r.width * scale), height = Math.round(r.height * scale);
       if (canvas.width !== width || canvas.height !== height) {
         canvas.width = width; canvas.height = height;
         gl.viewport(0, 0, width, height);
       }
+      gl.uniform4f(uShip, len, beam, nose, WATER);
       gl.uniform2f(uSize, width, height);
       gl.uniform4f(uMap, r.width / width / m.a, r.height / height / m.d, (r.left - m.e) / m.a, (r.top - m.f) / m.d);
       gl.uniform1f(uTime, now / 1000);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     };
 
-    // about 30 frames a second; drop resolution if the device cannot keep up
+    // Up to 60 frames a second. A device that lags gets fewer pixels, then 30 fps, then a still sea.
     const tick = (now: number) => {
       frame = requestAnimationFrame(tick);
       const gap = now - last;
-      if (gap < 31 || document.hidden || document.body.classList.contains('sheet-open')) return;
-      slow = gap > 55 && gap < 250 ? slow + 1 : Math.max(0, slow - 1);
-      if (slow > 20 && quality > 0.45) { quality *= 0.75; slow = 0; }
+      if (gap < Math.max(15, interval) || document.hidden || document.body.classList.contains('sheet-open')) return;
       last = now;
+      if (gap < 250) slow = gap > Math.max(24, interval * 1.7) ? slow + 1 : Math.max(0, slow - 1);
+      if (slow > 30) {
+        slow = 0;
+        if (quality > 0.55) quality *= 0.8;
+        else if (!interval) interval = 31;
+        else { frozen = true; cancelAnimationFrame(frame); }
+      }
       draw(now);
     };
 
-    const still = reduced || !active;
     const redraw = () => draw(reduced ? 8000 : performance.now());
+    const still = reduced || !active;
+    const onScroll = () => { if (still || frozen) redraw(); }; // a resting sea still has to follow the ship
     const resize = new ResizeObserver(redraw);
-    resize.observe(wrap);
+    resize.observe(hero);
+    addEventListener('scroll', onScroll, { passive: true });
     if (still) redraw();
     else frame = requestAnimationFrame(tick);
 
-    const lost = (e: Event) => { e.preventDefault(); cancelAnimationFrame(frame); wrap.classList.remove('has-ocean'); canvas.remove(); };
+    const lost = (e: Event) => { e.preventDefault(); cancelAnimationFrame(frame); delete hero.dataset.ocean; canvas.remove(); };
     canvas.addEventListener('webglcontextlost', lost);
     return () => {
       cancelAnimationFrame(frame);
       resize.disconnect();
+      removeEventListener('scroll', onScroll);
       canvas.removeEventListener('webglcontextlost', lost);
-      wrap.classList.remove('has-ocean');
+      delete hero.dataset.ocean;
       canvas.remove();
       gl.getExtension('WEBGL_lose_context')?.loseContext();
     };
-  }, [L, active, lite, reduced]);
+  }, [active, lite, reduced]);
 
   return <div ref={host} className="ocean" aria-hidden="true" />;
 }

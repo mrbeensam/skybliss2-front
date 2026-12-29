@@ -7,7 +7,6 @@ import { REDUCED, useInView, useMedia } from '../../hooks/useMedia';
 import type { SlotStatus, VesselSlot } from '../../types';
 import { P, face, pts } from '../../utils/iso';
 import { Cargo, type Tone } from '../ui/Iso';
-import { Ocean } from './Ocean';
 import { Spreader } from './Rig';
 import { DeckFittings, Foam, Foreground, Hull, Superstructure, Water, layout, type Layout } from './VesselArt';
 
@@ -91,10 +90,9 @@ export function Vessel({ compact }: { compact: boolean }) {
   return (
     <div ref={wrap} className={inView ? 'live' : 'idle'}>
       <div className="vessel-wrap vessel-arrival">
-        <Ocean L={L} active={inView} lite={compact} />
         <div className="vessel-float">
           <div className="vessel-layers" style={cameraStyle(slotId, L, !reduced && !compact)}>
-            <svg className={`vessel${slotId ? ' has-selection' : ''}`} viewBox={L.view.join(' ')} role="group"
+            <svg data-ship={`${L.len} ${L.beam} ${L.nose}`} className={`vessel${slotId ? ' has-selection' : ''}`} viewBox={L.view.join(' ')} role="group"
               aria-label={`Illustrative vessel bay plan, ${route.origin} to ${route.destination}. Choose an available slot.`}>
               <g className="ship">
                 <g data-anim="hull">
