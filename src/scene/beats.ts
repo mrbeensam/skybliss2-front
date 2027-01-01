@@ -1,5 +1,5 @@
 /** Lengths of the three pinned chapters, in hundredths of the viewport height. */
-const OPEN = 260, HERO = 240, REST = 780;
+const OPEN = 330, HERO = 240, REST = 780;
 /** The container starts down while the last orange panels are still lifting. */
 const OVERLAP = 55;
 const TOTAL = OPEN + HERO + REST;

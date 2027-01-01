@@ -52,10 +52,6 @@
 
 /* Orange panels: physical sheets with an edge and a shadow on whatever lies beneath */
 .strip { position: absolute; top: 0; bottom: 0; width: calc(25% + 1px); background: linear-gradient(90deg, rgb(255 255 255 / .1), transparent 3%, transparent 96%, rgb(80 15 0 / .18)), var(--color-orange); box-shadow: 0 0 34px rgb(60 12 0 / .35); }
-@keyframes handheld { 0% { transform: translate(0, 0) rotate(0); } 25% { transform: translate(.35%, -.25%) rotate(.12deg); } 50% { transform: translate(-.2%, .3%) rotate(-.1deg); } 75% { transform: translate(-.4%, -.1%) rotate(.06deg); } 100% { transform: translate(.15%, .25%) rotate(-.05deg); } }
-.handheld { animation: handheld 9s ease-in-out infinite alternate; }
-.op-subject { -webkit-mask-image: radial-gradient(ellipse 27% 44% at 30% 66%, #000 72%, transparent); mask-image: radial-gradient(ellipse 27% 44% at 30% 66%, #000 72%, transparent); }
-@media (max-aspect-ratio: 1/1) { .op-subject { -webkit-mask-image: radial-gradient(ellipse 75% 42% at 62% 66%, #000 70%, transparent); mask-image: radial-gradient(ellipse 75% 42% at 62% 66%, #000 70%, transparent); } }
 .op-light { background: radial-gradient(75% 95% at 14% 27%, rgb(255 140 60 / .75), rgb(244 81 44 / .25) 45%, transparent 75%); }
 
 /* Slow zoom on photographs */

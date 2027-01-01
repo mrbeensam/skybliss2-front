@@ -2,7 +2,7 @@ import gsap from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import type { MotionValue } from 'framer-motion';
 import { useEffect, useRef, type RefObject } from 'react';
-import { COMPANY, OPENING_SHOT as SHOT } from '../content';
+import { COMPANY, OPENING_SHOTS as SHOTS } from '../content';
 import { OPENING } from '../scene/beats';
 import Logo from './Logo';
 
@@ -12,6 +12,12 @@ const STRIPS = [0, 1, 2, 3];
 export const Strips = ({ name }: { name: string }) => <>{STRIPS.map((i) => <div key={i} className={`${name} strip`} style={{ left: `${i * 25}%` }} />)}</>;
 
 function seeded(seed: number) { return () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; }; }
+
+/** Where the sun flares, as a fraction of the window. */
+const FLARE = [0.2, 0.14];
+/** Timeline positions at which the second and third shots wipe in. */
+const CUTS = [0.13, 0.25];
+const WIPE = 0.05;
 
 /** Sparks and embers as a pure function of progress, so scrolling back un-burns them exactly. */
 const SPARKS = (() => {
@@ -30,13 +36,6 @@ function sprite(stops: [number, string][]) {
   return c;
 }
 
-/** Where the lamp in the photograph sits on screen, given object-fit: cover. */
-function lamp(w: number, h: number, scale: number): [number, number] {
-  const k = Math.max(w / SHOT.size[0], h / SHOT.size[1]), iw = SHOT.size[0] * k, ih = SHOT.size[1] * k;
-  const x = SHOT.lamp[0] * iw - (iw - w) * SHOT.focus[0], y = SHOT.lamp[1] * ih - (ih - h) * SHOT.focus[1];
-  return [w * SHOT.focus[0] + (x - w * SHOT.focus[0]) * scale, h * SHOT.focus[1] + (y - h * SHOT.focus[1]) * scale];
-}
-
 /**
  * The opening, one scrubbed timeline: a live scene with a message card, a lamp that flares, orange panels that
  * close over the picture, then the whole orange field shrinks into a floating frame that turns, docks and opens.
@@ -46,7 +45,7 @@ export default function Opening({ section, open }: { section: RefObject<HTMLElem
 
   useEffect(() => {
     const el = section.current!, c = canvas.current!, g = c.getContext('2d')!;
-    const fire = { t: 0, push: 1.04 };
+    const fire = { t: 0 };
     const glow = sprite([[0, 'rgba(255,246,196,1)'], [0.22, 'rgba(255,205,70,.85)'], [0.5, 'rgba(255,98,24,.34)'], [1, 'rgba(244,60,20,0)']]);
     const halo = sprite([[0, 'rgba(255,150,70,.6)'], [0.35, 'rgba(244,81,44,.28)'], [1, 'rgba(244,81,44,0)']]);
 
@@ -64,7 +63,7 @@ export default function Opening({ section, open }: { section: RefObject<HTMLElem
       if (!lit) return;
       g.setTransform(W / w, 0, 0, H / h, 0, 0);
       g.globalCompositeOperation = 'lighter';
-      const t = fire.t, [x, y] = lamp(w, h, fire.push), rise = Math.min(1, t * 2.2) * (0.93 + 0.07 * Math.sin(time * 31) * Math.sin(time * 17));
+      const t = fire.t, x = w * FLARE[0], y = h * FLARE[1], rise = Math.min(1, t * 2.2) * (0.93 + 0.07 * Math.sin(time * 31) * Math.sin(time * 17));
       const dot = (img: HTMLCanvasElement, px: number, py: number, r: number, a: number) => { g.globalAlpha = Math.min(1, a); g.drawImage(img, px - r, py - r, r * 2, r * 2); };
       dot(halo, x, y, s * (0.16 + t * 1.1), rise);
       dot(halo, x, y, s * (0.1 + t * 0.5), rise);
@@ -80,6 +79,15 @@ export default function Opening({ section, open }: { section: RefObject<HTMLElem
     };
     gsap.ticker.add(burn);
 
+    // Only the footage on screen is decoded: the current shot, and the one beneath it during a wipe.
+    const films = [...el.querySelectorAll<HTMLVideoElement>('.op video')];
+    const roll = (at: number) => films.forEach((film, i) => {
+      const from = i ? CUTS[i - 1] : 0, to = i < CUTS.length ? CUTS[i] + WIPE : 0.56;
+      if (at < from - 0.02 || at >= to) film.pause();
+      else if (film.paused) film.play().catch(() => {});
+    });
+    roll(0);
+
     const ctx = gsap.context(() => {
       const q = gsap.utils.selector(el);
       // The orange field must cover the window before it can shrink into the frame.
@@ -90,26 +98,25 @@ export default function Opening({ section, open }: { section: RefObject<HTMLElem
         defaults: { ease: 'none' },
         onUpdate: () => {
           open.set(tl.progress());
-          // Decoding footage nobody can see only takes time away from the scroll.
-          const film = el.querySelector('video');
-          if (!film) return;
-          if (tl.progress() >= 0.56) film.pause();
-          else if (film.paused) film.play().catch(() => {});
+          roll(tl.progress());
         },
         scrollTrigger: { trigger: el, start: 'top top', scrub: 0.5, invalidateOnRefresh: true, end: () => `+=${OPENING[1] * (el.offsetHeight - innerHeight)}` },
       });
-      // Camera: a slow push-in, with the subject moving a little faster than the room behind.
-      tl.fromTo(q('.op-back'), { scale: 1.04 }, { scale: 1.16, duration: 0.5 }, 0)
-        .fromTo(fire, { push: 1.04 }, { push: 1.16, duration: 0.5 }, 0)
-        .fromTo(q('.op-dim'), { opacity: 0 }, { opacity: 0.55, duration: 0.2, ease: 'power1.in' }, 0.24);
-      // The separate foreground plane exists only for the still photograph, not for footage.
-      if (!SHOT.video) tl.fromTo(q('.op-front'), { scale: 1.04 }, { scale: 1.24, duration: 0.5 }, 0);
+      // Camera: each shot pushes in slowly; the next one wipes across it behind an orange edge.
+      q('.op-shot').forEach((shot, i) => {
+        const from = i ? CUTS[i - 1] : 0, to = CUTS[i] ?? 0.46;
+        tl.fromTo(shot.querySelector('video'), { scale: 1.04 }, { scale: 1.16, duration: to + WIPE - from }, from);
+        if (!i) return;
+        tl.fromTo(shot, { clipPath: 'inset(0% 0% 0% 100%)' }, { clipPath: 'inset(0% 0% 0% 0%)', duration: WIPE, ease: 'power3.inOut' }, from)
+          .fromTo(shot.querySelector('.op-edge'), { left: '100%' }, { left: '-2%', duration: WIPE, ease: 'power3.inOut' }, from);
+      });
+      tl.fromTo(q('.op-dim'), { opacity: 0 }, { opacity: 0.5, duration: 0.14, ease: 'power1.in' }, 0.32);
       // Message card.
       tl.fromTo(q('.op-note'), { yPercent: -60, scale: 0.9, clipPath: 'inset(0% 0% 100% 0% round 16px)' }, { yPercent: 0, scale: 1, clipPath: 'inset(0% 0% 0% 0% round 16px)', duration: 0.08, ease: 'power3.out' }, 0.02)
         .to(q('.op-note'), { yPercent: -260, duration: 0.09, ease: 'power2.in' }, 0.33);
-      // The lamp flares.
-      tl.fromTo(fire, { t: 0 }, { t: 1, duration: 0.33, ease: 'sine.in' }, 0.17)
-        .fromTo(q('.op-light'), { opacity: 0 }, { opacity: 1, duration: 0.2, ease: 'power2.in' }, 0.24);
+      // The sun flares.
+      tl.fromTo(fire, { t: 0 }, { t: 1, duration: 0.2, ease: 'sine.in' }, 0.3)
+        .fromTo(q('.op-light'), { opacity: 0 }, { opacity: 1, duration: 0.16, ease: 'power2.in' }, 0.3);
       // Orange panels rise one after another until nothing else is left.
       tl.fromTo(q('.op-strip'), { yPercent: 103 }, { yPercent: 0, duration: 0.1, stagger: 0.022, ease: 'power3.inOut' }, 0.37)
         .fromTo(q('.op-logo img'), { yPercent: 130 }, { yPercent: 0, duration: 0.06, ease: 'power3.out' }, 0.49)
@@ -127,18 +134,17 @@ export default function Opening({ section, open }: { section: RefObject<HTMLElem
     return () => { ctx.revert(); gsap.ticker.remove(burn); };
   }, [section, open]);
 
-  const focus = { objectPosition: `${SHOT.focus[0] * 100}% ${SHOT.focus[1] * 100}%`, transformOrigin: `${SHOT.focus[0] * 100}% ${SHOT.focus[1] * 100}%` };
   return (
     <div className="op absolute inset-0 overflow-hidden bg-navy">
-      <div aria-hidden="true" className="handheld absolute -inset-[2%]">
-        {SHOT.video
-          ? <video className="op-back size-full object-cover" style={focus} src={SHOT.video} poster={SHOT.photo} autoPlay muted loop playsInline />
-          : <>
-              {/* one photograph on two planes: the room a touch out of focus, the operator sharp and nearer */}
-              <img src={SHOT.photo} alt="" className="op-back size-full object-cover blur-[2.5px]" style={focus} />
-              <img src={SHOT.photo} alt="" className="op-front op-subject absolute inset-0 size-full object-cover" style={focus} />
-            </>}
-      </div>
+      {SHOTS.map((shot, i) => {
+        const at = `${shot.focus[0] * 100}% ${shot.focus[1] * 100}%`;
+        return (
+          <div key={shot.video} aria-hidden="true" className="op-shot absolute inset-0 overflow-hidden" style={{ clipPath: i ? 'inset(0% 0% 0% 100%)' : undefined }}>
+            <video className="size-full object-cover" style={{ objectPosition: at, transformOrigin: at }} src={shot.video} poster={shot.poster} preload="auto" muted loop playsInline />
+            {i > 0 && <div className="op-edge absolute inset-y-0 left-full w-[2%] bg-orange shadow-[0_0_34px_rgb(60_12_0/.45)]" />}
+          </div>
+        );
+      })}
       <div aria-hidden="true" className="op-dim absolute inset-0 bg-[#140a06]" />
       <div aria-hidden="true" className="op-light absolute inset-0 mix-blend-screen" />
       <div aria-hidden="true" className="absolute inset-0 bg-[linear-gradient(rgb(8_12_20/.72),transparent_24%,transparent_62%,rgb(8_12_20/.78))]" />

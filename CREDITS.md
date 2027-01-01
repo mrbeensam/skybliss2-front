@@ -11,7 +11,9 @@ All other images and the logo come from the earlier Sky Bliss website project. C
 
 - The 3D container, crane hook, rigging and closing yard are built in code (`src/scene/`), with textures drawn at start-up.
 - `studio-a.webp` and `studio-b.webp` (the grey fabric backdrop) were generated for this site.
-- The opening scene uses Pexels video 5100045 (https://www.pexels.com/video/man-in-helmet-checking-logistics-and-input-data-5100045/), saved as public/video/opening.mp4; public/img/opening-poster.jpg is a frame from it. The person shown is not Sky Bliss staff.
+- Opening clips, Pexels videos, trimmed and compressed: `shot-sea` 37287417, `shot-cranes` 30523154, `shot-stacker` 6618335 (https://www.pexels.com/video/ followed by the ID). The `shot-*.jpg` files are their first frames.
+- `container-trading.jpg` is a frame from Pexels video 30281178 and `customs.jpg` from 6618331. `reefer.jpg` is the earlier photo cropped.
+- Ship, crane and machine markings belong to other companies and do not indicate any link with Sky Bliss.
 
 ## Software
 

@@ -9,11 +9,14 @@ export const COMPANY = {
 };
 
 /**
- * The opening scene. To use real footage, put a muted clip of a few seconds in public/ and set `video`
- * (for example '/opening.mp4'); the photograph then becomes its poster. `lamp` is where the light flares
- * and `focus` what stays in view on narrow screens, both as fractions of the picture.
+ * The opening: short muted clips in the order they are cut together while the visitor scrolls.
+ * `focus` is what stays in view on narrow screens, as fractions of the picture.
  */
-export const OPENING_SHOT = { photo: '/img/opening-poster.jpg', video: '/video/opening.mp4', size: [1600, 900], lamp: [0.27, 0.09], focus: [0.4, 0.3] };
+export const OPENING_SHOTS = [
+  { video: '/video/shot-sea.mp4', poster: '/img/shot-sea.jpg', focus: [0.5, 0.6] },
+  { video: '/video/shot-cranes.mp4', poster: '/img/shot-cranes.jpg', focus: [0.45, 0.5] },
+  { video: '/video/shot-stacker.mp4', poster: '/img/shot-stacker.jpg', focus: [0.7, 0.6] },
+];
 
 export const tel = (p: string) => `tel:${p.replace(/\s/g, '')}`;
 

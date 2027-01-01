@@ -191,7 +191,7 @@ function Pinned() {
   useHeroTimeline({ section: ref, stage, lens, mirror, probe, rig }, intro, p, LANDING, T.curtainIn[0] + 0.03);
 
   // Decoded ahead of time, so the photograph does not stall the scroll when the container opens into it.
-  useEffect(() => { const img = new Image(); img.src = '/img/reefer.jpg'; img.decode().catch(() => {}); }, []);
+  useEffect(() => { const img = new Image(); img.src = '/img/terminal.jpg'; img.decode().catch(() => {}); }, []);
 
   const [repainted, setRepainted] = useState(false);
   useMotionValueEvent(p, 'change', (v) => setRepainted(v > 0.17));
@@ -283,7 +283,7 @@ function Pinned() {
         <div className="frame-box pointer-events-none overflow-hidden *:pointer-events-auto">
         {/* the container shape opens into a photograph */}
         <motion.div style={{ visibility: photoVis, opacity: photoOpacity, clipPath: clip }} className="absolute inset-0 bg-navy">
-          <motion.img src="/img/reefer.jpg" alt="Technician inspecting refrigerated containers in a container yard" style={{ scale: photoScale }} className="h-full w-full object-cover object-[68%_center]" />
+          <motion.img src="/img/terminal.jpg" alt="Container ships and gantry cranes at a port terminal" style={{ scale: photoScale }} className="h-full w-full object-cover object-[68%_center]" />
           <div className="absolute inset-0 bg-gradient-to-r from-navy/75 via-navy/25 to-navy/45" />
           <motion.div style={{ x: markX }} className="pointer-events-none absolute -bottom-[4%] -right-[2%]"><Mark className="h-[34vh] bg-white/90" /></motion.div>
         </motion.div>
